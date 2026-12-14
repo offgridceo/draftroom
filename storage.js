@@ -1,5 +1,5 @@
 /* ==========================================================================
-   LOCALSTORAGE PERSISTENCE & EXPORT ENGINE (SUPPORTS MULTI-CHAPTER BOOKS)
+   LOCALSTORAGE PERSISTENCE, JSON BACKUP/RESTORE & EXPORT ENGINE
    ========================================================================== */
 
 function updateFontFamily(fontVal) {
@@ -234,6 +234,129 @@ function renderDraftsList() {
         `;
         draftsListContainer.appendChild(item);
     });
+}
+
+/* ==========================================================================
+   ONE-CLICK FULL WORKSPACE JSON BACKUP & RESTORE
+   ========================================================================== */
+function exportJSONBackup() {
+    // Flush current live edits into localStorage first
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        localStorage.setItem('draftroom_autosave_Book', JSON.stringify({
+            chapters: bookChapters,
+            activeChapterId: activeChapterId
+        }));
+    } else {
+        const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
+        localStorage.setItem('draftroom_autosave_' + currentMode, stripSpellcheckMarkup(rawHtml));
+    }
+    if (activeDraftId) updateExistingDraft(activeDraftId);
+
+    // Collect every draftroom_* key in localStorage (saved drafts, chapters, notes, autosaves, ignored words, settings)
+    const storageDump = {};
+    for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('draftroom_')) {
+            storageDump[key] = localStorage.getItem(key);
+        }
+    }
+
+    const backupBundle = {
+        app: 'DRAFT ROOM',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        draftCount: getSavedDrafts().length,
+        data: storageDump
+    };
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([JSON.stringify(backupBundle, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DraftRoom_Backup_${dateStamp}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function triggerImportJSONBackup() {
+    const input = document.getElementById('jsonBackupFileInput');
+    if (input) {
+        input.value = '';
+        input.click();
+    }
+}
+
+function handleJSONBackupImport(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const parsed = JSON.parse(e.target.result);
+            const incomingData = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+
+            if (!incomingData || typeof incomingData !== 'object') {
+                alert('Invalid Draft Room backup file.');
+                return;
+            }
+
+            // Smart-merge saved drafts by ID so existing drafts update and local-only drafts stay intact
+            const existingDrafts = getSavedDrafts();
+            let incomingDrafts = [];
+            if (incomingData['draftroom_saved_drafts']) {
+                try {
+                    incomingDrafts = JSON.parse(incomingData['draftroom_saved_drafts']);
+                } catch (_) {
+                    incomingDrafts = [];
+                }
+            }
+
+            const mergedMap = new Map();
+            existingDrafts.forEach(d => { if (d && d.id) mergedMap.set(d.id, d); });
+            if (Array.isArray(incomingDrafts)) {
+                incomingDrafts.forEach(d => { if (d && d.id) mergedMap.set(d.id, d); });
+            }
+            const mergedDrafts = Array.from(mergedMap.values());
+            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(mergedDrafts));
+
+            // Restore other draftroom_* keys (autosaves, custom dictionary/ignored words, font, recent colors)
+            Object.keys(incomingData).forEach(key => {
+                if (key === 'draftroom_saved_drafts' || !key.startsWith('draftroom_')) return;
+                if (key.startsWith('draftroom_autosave_')) {
+                    const currentVal = localStorage.getItem(key);
+                    if (!currentVal || currentVal.trim() === '') {
+                        localStorage.setItem(key, incomingData[key]);
+                    }
+                } else {
+                    localStorage.setItem(key, incomingData[key]);
+                }
+            });
+
+            loadFontSetting();
+            renderDraftsList();
+
+            // If active editor is currently blank, load the restored autosave for the active mode
+            const activeText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
+            if (!activeText) {
+                loadContent(currentMode);
+                if (currentMode === 'Book') {
+                    syncBookModeUI();
+                } else if (currentMode === 'Lyrics') {
+                    updateLyricsTelemetry();
+                }
+                runNativeSpellcheck(editor);
+                syncPaginationMetrics();
+            }
+
+            alert(`Backup restored (${mergedDrafts.length} saved draft${mergedDrafts.length === 1 ? '' : 's'} available).`);
+        } catch (err) {
+            alert('Could not read backup file. Make sure it is a valid Draft Room .json backup.');
+        }
+    };
+    reader.readAsText(file);
 }
 
 function htmlToPlainText(htmlStr) {
