@@ -82,12 +82,15 @@
             display: flex;
             align-items: center;
             gap: 6px;
-            transition: background 0.2s;
+            transition: background 0.2s, border-color 0.2s;
         }
         .control-btn:hover { background-color: var(--border-color); }
         .workspace { display: flex; flex: 1; overflow: hidden; position: relative; }
+
+        /* LEFT SIDEBAR (TYPOGRAPHY & SCALING) */
         .settings-sidebar {
             width: 290px;
+            flex-shrink: 0;
             background-color: var(--panel-bg);
             border-right: 2px solid var(--border-color);
             padding: 20px;
@@ -129,6 +132,8 @@
             font-family: inherit;
         }
         .zoom-controls button:hover { background-color: var(--border-color); }
+
+        /* SAVED DRAFTS PANEL */
         .drafts-panel {
             position: absolute;
             top: 0;
@@ -172,8 +177,11 @@
         .draft-item-title { font-weight: 600; font-size: 0.95rem; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .draft-item-meta { font-size: 0.75rem; color: #71717a; display: flex; justify-content: space-between; }
         .draft-delete-btn { background: transparent; border: none; color: #ef4444; cursor: pointer; font-size: 0.8rem; }
+
+        /* CENTER EDITOR CONTAINER */
         .editor-container {
             flex: 1;
+            min-width: 0;
             overflow-y: auto;
             padding: 36px 40px 260px 40px;
             display: flex;
@@ -181,6 +189,7 @@
             align-items: flex-start;
             background-color: var(--desk-color);
             position: relative;
+            transition: padding 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
         .editor-paper {
             width: 100%;
@@ -207,13 +216,229 @@
             );
             background-size: 100% calc(var(--page-height) + var(--page-gap));
         }
-        /* True Google Docs Page-Break Margin Push */
+        .editor-paper a {
+            color: var(--accent-color);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            cursor: pointer;
+        }
         .editor-paper > div,
         .editor-paper > p,
         .editor-paper > pre,
         .editor-paper > blockquote {
             margin-top: var(--page-break-push, 0px);
         }
+
+        /* =====================================================================
+           BOOK MODE RIGHT-SIDE VERTICAL ICON RAIL & EXPANDING DRAWER
+           ===================================================================== */
+        .book-right-dock {
+            display: none; /* Only visible in Book mode */
+            flex-shrink: 0;
+            height: 100%;
+            z-index: 15;
+            background-color: var(--desk-color);
+        }
+        .book-right-dock.visible {
+            display: flex;
+        }
+        .book-icon-rail {
+            width: 52px;
+            height: 100%;
+            background-color: var(--desk-color);
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 22px;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+        .book-rail-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 8px;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            color: #a1a1aa;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.18s, border-color 0.18s, color 0.18s;
+            position: relative;
+        }
+        .book-rail-btn:hover {
+            background-color: var(--border-color);
+            color: #ffffff;
+        }
+        .book-rail-btn.active {
+            background-color: rgba(59, 130, 246, 0.18);
+            border-color: var(--accent-color);
+            color: #ffffff;
+        }
+        .book-drawer {
+            width: 0;
+            overflow: hidden;
+            background-color: var(--panel-bg);
+            border-left: 0 solid var(--border-color);
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-left-width 0.3s;
+            display: flex;
+            flex-direction: column;
+        }
+        .book-drawer.open {
+            width: 300px;
+            border-left-width: 2px;
+        }
+        .book-drawer-inner {
+            width: 300px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: 18px;
+            gap: 14px;
+            overflow: hidden;
+        }
+        .book-drawer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            color: #a1a1aa;
+        }
+        .book-add-chapter-btn {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: #ffffff;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .book-add-chapter-btn:hover {
+            border-color: var(--accent-color);
+            background-color: var(--border-color);
+        }
+        .book-chapters-list {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .book-chapter-tab {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background-color: transparent;
+            border: 1px solid transparent;
+            color: var(--text-color);
+            cursor: pointer;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.88rem;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .book-chapter-tab:hover {
+            background-color: var(--bg-color);
+            border-color: var(--border-color);
+        }
+        .book-chapter-tab.active {
+            background-color: rgba(59, 130, 246, 0.18);
+            border-color: var(--accent-color);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .book-chapter-tab-left {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            min-width: 0;
+            flex: 1;
+        }
+        .book-chapter-title {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .book-chapter-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            opacity: 0;
+            transition: opacity 0.15s;
+        }
+        .book-chapter-tab:hover .book-chapter-actions,
+        .book-chapter-tab.active .book-chapter-actions {
+            opacity: 1;
+        }
+        .book-tab-icon-btn {
+            background: transparent;
+            border: none;
+            color: #71717a;
+            cursor: pointer;
+            font-size: 0.78rem;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+        .book-tab-icon-btn:hover {
+            color: #ffffff;
+            background-color: var(--border-color);
+        }
+        .book-tab-icon-btn.del:hover {
+            color: #ef4444;
+        }
+
+        /* Chapter Notes View inside Book Drawer */
+        .book-notes-view {
+            display: none;
+            flex-direction: column;
+            flex: 1;
+            gap: 10px;
+            min-height: 0;
+        }
+        .book-notes-chapter-tag {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.76rem;
+            color: var(--accent-color);
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .book-notes-textarea {
+            flex: 1;
+            width: 100%;
+            resize: none;
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px;
+            color: var(--text-color);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.84rem;
+            line-height: 1.55;
+            outline: none;
+        }
+        .book-notes-textarea:focus {
+            border-color: var(--accent-color);
+        }
+
+        /* BOTTOM-RIGHT PAGE & LIVE WORD COUNT PILL */
         .page-indicator-pill {
             position: fixed;
             bottom: 18px;
@@ -229,8 +454,16 @@
             border-radius: 4px;
             z-index: 20;
             pointer-events: none;
+            transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         }
-        .editor-paper.mode-lyrics, .editor-paper.mode-random, .editor-paper.mode-code { white-space: pre-wrap; }
+        body.book-rail-visible .page-indicator-pill {
+            right: 76px;
+        }
+        body.book-drawer-open .page-indicator-pill {
+            right: 376px;
+        }
+
+        .editor-paper.mode-lyrics, .editor-paper.mode-blank, .editor-paper.mode-random, .editor-paper.mode-book, .editor-paper.mode-code { white-space: pre-wrap; }
         .editor-paper.mode-lyrics { padding-left: 84px; }
         .editor-paper.mode-lyrics > div { position: relative; min-height: 1.5em; }
         .editor-paper.mode-lyrics > div[data-bar-num]::before {
@@ -358,7 +591,6 @@
             background-color: #eab308;
         }
 
-        /* Custom Dark Tooltip on Hover */
         .rt-tooltip {
             position: fixed;
             background-color: #0e0e11;
@@ -376,7 +608,6 @@
             white-space: nowrap;
         }
 
-        /* Text Style Dropdown Menu */
         .rt-style-popover {
             position: fixed;
             background-color: var(--panel-bg);
@@ -408,7 +639,6 @@
         .rt-style-item[data-style="h2"] { font-size: 1.08rem; font-weight: 600; color: #e2e8f0; }
         .rt-style-item[data-style="h3"] { font-size: 0.96rem; font-weight: 600; color: #a1a1aa; }
 
-        /* 80-Color Palette & Recent Colors Popover */
         .rt-palette-popover {
             position: fixed;
             background-color: var(--panel-bg);
@@ -503,7 +733,7 @@
             background-color: var(--border-color);
         }
 
-        /* CODE MODE */
+        /* DORMANT MODES (A/V, SCREENPLAY, CODE) */
         .editor-paper.mode-code { font-family: 'JetBrains Mono', monospace !important; }
         .code-keyword { color: #ff7b72; font-weight: bold; }
         .code-string { color: #a5d6ff; }
@@ -512,7 +742,6 @@
         .code-comment { color: #8b949e; font-style: italic; }
         .code-bracket { color: #ffa657; }
 
-        /* A/V MODE */
         .av-container { display: none; width: 100%; max-width: 950px; flex-direction: column; gap: 10px; }
         .av-row { display: flex; border: 1px solid var(--border-color); background: var(--bg-color); border-radius: 6px; }
         .av-cell { flex: 1; padding: 15px; min-height: 100px; outline: none; border-right: 1px solid var(--border-color); line-height: 1.5; }
@@ -531,7 +760,6 @@
         .av-header-cell { flex: 1; padding: 10px 15px; color: #a1a1aa; }
         .add-row-btn { align-self: flex-start; margin-top: 10px; font-family: 'Space Grotesk', sans-serif; }
 
-        /* SCREENPLAY MODE */
         .editor-paper.mode-screenplay { font-family: 'Courier Prime', monospace !important; max-width: 750px; padding: 60px 80px; }
 
         .section-tag {
@@ -547,7 +775,7 @@
 
         @media print {
             body, .editor-container, .workspace { background: white !important; color: black !important; overflow: visible !important; height: auto !important; }
-            header, .settings-sidebar, .drafts-panel, .rich-context-bar, .rt-style-popover, .rt-palette-popover, .rt-tooltip, .spellcheck-popup, .add-row-btn, .control-btn, .page-indicator-pill { display: none !important; }
+            header, .settings-sidebar, .book-right-dock, .drafts-panel, .rich-context-bar, .rt-style-popover, .rt-palette-popover, .rt-tooltip, .spellcheck-popup, .add-row-btn, .control-btn, .page-indicator-pill { display: none !important; }
             .editor-container { padding: 0 !important; background: white !important; }
             .editor-paper { box-shadow: none !important; border: none !important; background: white !important; background-image: none !important; padding: 0 !important; max-width: 100% !important; min-height: auto !important; }
             .editor-paper > div, .editor-paper > p, .editor-paper > pre, .editor-paper > blockquote { margin-top: 0 !important; }
@@ -566,9 +794,9 @@
 
     <header>
         <div style="display: flex; align-items: center; gap: 12px;">
-            <button class="control-btn" id="globalSidebarToggle" onclick="toggleSidebar()" style="font-size:1.15rem; padding: 6px 12px;" title="Toggle Sidebar Panel">☰</button>
+            <button class="control-btn" id="globalSidebarToggle" onclick="toggleSidebar()" style="font-size:1.15rem; padding: 6px 12px;" title="Toggle Typography Sidebar">☰</button>
             <button class="control-btn" onclick="toggleDraftsPanel()" style="font-size: 0.85rem;" title="Open Saved Drafts Matrix">🗂️ Saved Drafts</button>
-            <button class="control-btn" onclick="triggerNewDraftFlow()" style="font-size: 0.85rem; font-weight: 700; border-color: var(--accent-color);" title="Instantiate Blank Workspace Layout">+ New Draft</button>
+            <button class="control-btn" onclick="triggerNewDraftFlow()" style="font-size: 0.85rem; font-weight: 700; border-color: var(--accent-color);" title="Create New Draft">+ New Draft</button>
             <div class="brand" style="margin-left: 8px;">DRAFT ROOM</div>
         </div>
         <div class="mode-status-indicator" id="headerModeIndicator">[ Lyrics Active ]</div>
@@ -587,7 +815,7 @@
             <div class="drafts-list" id="draftsListContainer"></div>
         </div>
 
-        <!-- Streamlined Left Sidebar (Typography & Scaling Only) -->
+        <!-- Left Sidebar (Typography & Scaling Only) -->
         <aside class="settings-sidebar" id="sidebarPanel">
             <div class="setting-group">
                 <label>Typography</label>
@@ -624,8 +852,46 @@
                 <button class="control-btn add-row-btn" onclick="addAVRow()">+ Append Timeline Row</button>
             </div>
 
-            <div class="page-indicator-pill" id="pageIndicatorPill">PAGE 1 / 1</div>
+            <div class="page-indicator-pill" id="pageIndicatorPill">PAGE 1 / 1  |  0 WORDS</div>
         </div>
+
+        <!-- Book Mode Right-Side Dock (Chapters & Chapter Notes Drawer + Vertical Icon Rail) -->
+        <aside class="book-right-dock" id="bookRightDock">
+            <div class="book-drawer" id="bookDrawer">
+                <div class="book-drawer-inner">
+                    <div class="book-drawer-header">
+                        <span id="bookDrawerTitle">CHAPTERS</span>
+                        <button class="book-add-chapter-btn" id="bookAddChapterBtn" onclick="addBookChapter()" title="Add Chapter">+</button>
+                    </div>
+
+                    <!-- Chapters List View -->
+                    <div class="book-chapters-list" id="bookChaptersList"></div>
+
+                    <!-- Chapter Notes View -->
+                    <div class="book-notes-view" id="bookNotesView">
+                        <div class="book-notes-chapter-tag" id="bookNotesChapterTag">Chapter 1</div>
+                        <textarea class="book-notes-textarea" id="bookNotesTextarea" placeholder="Chapter notes, outline beats, timeline details..." oninput="handleBookNotesInput()"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="book-icon-rail">
+                <button class="book-rail-btn" id="bookChaptersRailBtn" onclick="toggleBookDrawer('chapters')" title="Chapters">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                    </svg>
+                </button>
+                <button class="book-rail-btn" id="bookNotesRailBtn" onclick="toggleBookDrawer('notes')" title="Chapter Notes">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="16" y1="13" x2="8" y2="13"/>
+                        <line x1="16" y1="17" x2="8" y2="17"/>
+                    </svg>
+                </button>
+            </div>
+        </aside>
     </div>
 
     <!-- Floating Horizontal Rich-Text Context Toolbar -->
@@ -654,10 +920,8 @@
         </button>
     </div>
 
-    <!-- Hover Tooltip Pill -->
     <div class="rt-tooltip" id="rtTooltip"></div>
 
-    <!-- Text Style Sub-Popover -->
     <div class="rt-style-popover" id="rtStylePopover">
         <div class="rt-style-item" data-style="normal">Normal text</div>
         <div class="rt-style-item" data-style="title">Title</div>
@@ -667,7 +931,6 @@
         <div class="rt-style-item" data-style="h3">Heading 3</div>
     </div>
 
-    <!-- 80-Color Palette & Recent Colors Sub-Popover -->
     <div class="rt-palette-popover" id="rtPalettePopover">
         <div class="rt-palette-reset" id="rtPaletteResetBtn">
             <span>⊘</span>
@@ -684,7 +947,6 @@
         </div>
     </div>
 
-    <!-- Spellcheck Popup -->
     <div class="spellcheck-popup" id="spellcheckPopup">
         <div class="spell-popup-header">Did you mean:</div>
         <div class="spell-popup-suggestion" id="spellPopupSuggestion">misspelled</div>
@@ -717,6 +979,18 @@
         const spellcheckPopup = document.getElementById('spellcheckPopup');
         const spellPopupSuggestion = document.getElementById('spellPopupSuggestion');
         const spellPopupIgnore = document.getElementById('spellPopupIgnore');
+
+        // Book Mode Dock & Drawer Elements
+        const bookRightDock = document.getElementById('bookRightDock');
+        const bookDrawer = document.getElementById('bookDrawer');
+        const bookDrawerTitle = document.getElementById('bookDrawerTitle');
+        const bookAddChapterBtn = document.getElementById('bookAddChapterBtn');
+        const bookChaptersList = document.getElementById('bookChaptersList');
+        const bookNotesView = document.getElementById('bookNotesView');
+        const bookNotesChapterTag = document.getElementById('bookNotesChapterTag');
+        const bookNotesTextarea = document.getElementById('bookNotesTextarea');
+        const bookChaptersRailBtn = document.getElementById('bookChaptersRailBtn');
+        const bookNotesRailBtn = document.getElementById('bookNotesRailBtn');
 
         // Rich-Text Context Menu Elements
         const richContextBar = document.getElementById('richContextBar');
@@ -751,13 +1025,18 @@
         let activeSpellTarget = null;
         let draftIntentionalWords = {};
 
+        // Book Mode State
+        let bookChapters = [];
+        let activeChapterId = null;
+        let activeBookDrawerTab = null; // null | 'chapters' | 'notes'
+
         let savedSelectionRange = null;
         let activePaletteMode = 'text';
         const RECENT_COLORS_KEY = 'draftroom_recent_colors';
         const PAGE_HEIGHT = 1056;
         const PAGE_GAP = 28;
-        const PAGE_UNIT_HEIGHT = PAGE_HEIGHT + PAGE_GAP; // 1084px
-        const PAGE_MARGIN_V = 56; // Top & bottom margin per page
+        const PAGE_UNIT_HEIGHT = PAGE_HEIGHT + PAGE_GAP;
+        const PAGE_MARGIN_V = 56;
 
         // =====================================================================
         // UNDO / REDO HISTORY STACK (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
@@ -834,7 +1113,6 @@
             }
         }
 
-        // Exact 80-color Google Docs palette (8 rows x 10 columns)
         const GOOGLE_DOCS_PALETTE = [
             "#000000", "#434343", "#666666", "#999999", "#b7b7b7", "#cccccc", "#d9d9d9", "#efefef", "#f3f3f3", "#ffffff",
             "#980000", "#ff0000", "#ff9900", "#ffff00", "#00ff00", "#00ffff", "#4a86e8", "#0000ff", "#9900ff", "#ff00ff",
@@ -861,12 +1139,128 @@
             renderDraftsList();
             setupGlobalShortcuts();
             updateHeaderModeIndicator();
+            syncBookModeUI();
             syncPaginationMetrics();
             if (currentMode === 'Lyrics') updateLyricsTelemetry();
             runNativeSpellcheck(editor);
 
             setTimeout(() => pushHistorySnapshot(true), 120);
         });
+
+        /* =====================================================================
+           MUTUAL-EXCLUSION SIDEBARS & BOOK DRAWER CONTROLLERS
+           ===================================================================== */
+        function closeBookDrawer() {
+            activeBookDrawerTab = null;
+            bookDrawer.classList.remove('open');
+            bookChaptersRailBtn.classList.remove('active');
+            bookNotesRailBtn.classList.remove('active');
+            document.body.classList.remove('book-drawer-open');
+            setTimeout(() => syncPaginationMetrics(), 310);
+        }
+
+        function toggleSidebar() {
+            const willOpen = sidebarPanel.classList.contains('collapsed');
+            if (willOpen && activeBookDrawerTab !== null) {
+                closeBookDrawer();
+            }
+            sidebarPanel.classList.toggle('collapsed');
+            setTimeout(() => syncPaginationMetrics(), 310);
+        }
+
+        function toggleBookDrawer(tabName) {
+            if (currentMode !== 'Book') return;
+
+            // Clicking the already-active icon closes the right drawer cleanly
+            if (activeBookDrawerTab === tabName) {
+                closeBookDrawer();
+                return;
+            }
+
+            // Auto-close left Typography/Scaling sidebar if open so center paper shifts cleanly
+            if (!sidebarPanel.classList.contains('collapsed')) {
+                sidebarPanel.classList.add('collapsed');
+            }
+
+            activeBookDrawerTab = tabName;
+            bookDrawer.classList.add('open');
+            document.body.classList.add('book-drawer-open');
+
+            bookChaptersRailBtn.classList.toggle('active', tabName === 'chapters');
+            bookNotesRailBtn.classList.toggle('active', tabName === 'notes');
+
+            if (tabName === 'chapters') {
+                bookDrawerTitle.textContent = 'CHAPTERS';
+                bookAddChapterBtn.style.display = 'flex';
+                bookChaptersList.style.display = 'flex';
+                bookNotesView.style.display = 'none';
+                renderBookChaptersList();
+            } else {
+                bookDrawerTitle.textContent = 'CHAPTER NOTES';
+                bookAddChapterBtn.style.display = 'none';
+                bookChaptersList.style.display = 'none';
+                bookNotesView.style.display = 'flex';
+                loadActiveChapterNotes();
+            }
+
+            setTimeout(() => syncPaginationMetrics(), 310);
+        }
+
+        function syncBookModeUI() {
+            if (currentMode === 'Book') {
+                bookRightDock.classList.add('visible');
+                document.body.classList.add('book-rail-visible');
+                ensureBookChaptersInitialized();
+                renderBookChaptersList();
+                if (activeBookDrawerTab === 'notes') {
+                    loadActiveChapterNotes();
+                }
+            } else {
+                closeBookDrawer();
+                bookRightDock.classList.remove('visible');
+                document.body.classList.remove('book-rail-visible');
+            }
+        }
+
+        function toggleDraftsPanel() {
+            draftsPanel.classList.toggle('open');
+            if (draftsPanel.classList.contains('open')) renderDraftsList();
+        }
+        function updateHeaderModeIndicator() { headerModeIndicator.innerText = `[ ${currentMode} Active ]`; }
+
+        function adjustZoom(direction) {
+            currentZoom += direction * 2;
+            if (currentZoom < 10) currentZoom = 10;
+            if (currentZoom > 36) currentZoom = 36;
+            document.documentElement.style.setProperty('--font-size', currentZoom + 'px');
+            syncPaginationMetrics();
+        }
+
+        /* =====================================================================
+           UNIVERSAL LIVE WORD COUNT & GOOGLE DOCS PAGINATION
+           ===================================================================== */
+        function getLiveWordCount() {
+            let rawText = '';
+            if (currentMode === 'A/V') {
+                rawText = avRowsWrapper.innerText || '';
+            } else {
+                // Clone editor and remove any lyrics telemetry meta tags so only real words count
+                rawText = editor.innerText || '';
+            }
+            const cleaned = rawText.replace(/\u200B/g, ' ').trim();
+            if (!cleaned) return 0;
+            return cleaned.split(/\s+/).filter(Boolean).length;
+        }
+
+        function updateStatusPill(activePage, totalPages) {
+            const words = getLiveWordCount();
+            const wordLabel = words === 1 ? '1 WORD' : `${words.toLocaleString()} WORDS`;
+            if (currentMode === 'A/V') {
+                pageIndicatorPill.innerText = wordLabel;
+            } else {
+                pageIndicatorPill.innerText = `PAGE ${activePage} / ${totalPages}  |  ${wordLabel}`;
+            }
+        }
 
         function maintainCursorBreathingRoom() {
             const selection = window.getSelection();
@@ -891,8 +1285,6 @@
             }
         }
 
-        // Normalize loose top-level text nodes inside #editor into <div> lines so every line
-        // can flow cleanly across physical page breaks just like Google Docs
         function normalizeLooseEditorBlocks() {
             const hasLooseText = Array.from(editor.childNodes).some(
                 n => n.nodeType === Node.TEXT_NODE && n.nodeValue.trim().length > 0
@@ -945,18 +1337,16 @@
             }
         }
 
-        // True Google Docs automatic page-break & bottom/top margin flow
         function syncPaginationMetrics() {
+            pageIndicatorPill.style.display = 'block';
             if (currentMode === 'A/V') {
-                pageIndicatorPill.style.display = 'none';
+                updateStatusPill(1, 1);
                 return;
             }
-            pageIndicatorPill.style.display = 'block';
 
             normalizeLooseEditorBlocks();
 
             const blocks = Array.from(editor.children);
-            // Reset previous page-break pushes first so deletions pull lines back up cleanly
             blocks.forEach(b => b.style.removeProperty('--page-break-push'));
 
             const editorTop = editor.getBoundingClientRect().top;
@@ -971,8 +1361,6 @@
                 const pageSafeBottom = pageIdx * PAGE_UNIT_HEIGHT + (PAGE_HEIGHT - PAGE_MARGIN_V);
                 const nextPageSafeTop = (pageIdx + 1) * PAGE_UNIT_HEIGHT + PAGE_MARGIN_V;
 
-                // If this block crosses into the bottom margin, page gap, or top margin of the next page,
-                // push it cleanly onto the top content line of the next page
                 if (relBottom > pageSafeBottom && relTop < nextPageSafeTop) {
                     const pushPx = Math.ceil(nextPageSafeTop - relTop);
                     if (pushPx > 0) {
@@ -981,7 +1369,6 @@
                 }
             }
 
-            // Determine exact number of pages needed based on the lowest block's bottom
             let maxRelBottom = PAGE_HEIGHT - PAGE_MARGIN_V;
             if (blocks.length > 0) {
                 const lastRect = blocks[blocks.length - 1].getBoundingClientRect();
@@ -992,17 +1379,66 @@
 
             const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
             const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / PAGE_UNIT_HEIGHT) + 1));
-            pageIndicatorPill.innerText = `PAGE ${activePage} / ${totalPages}`;
+            updateStatusPill(activePage, totalPages);
         }
 
+        /* =====================================================================
+           AUTO-HYPERLINK ON PASTE & EDITOR LISTENERS
+           ===================================================================== */
         function setupEditorListeners() {
             editorContainer.addEventListener('scroll', () => {
                 const totalPages = Math.max(1, Math.round((editor.offsetHeight + PAGE_GAP) / PAGE_UNIT_HEIGHT));
                 const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
                 const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / PAGE_UNIT_HEIGHT) + 1));
-                pageIndicatorPill.innerText = `PAGE ${activePage} / ${totalPages}`;
+                updateStatusPill(activePage, totalPages);
                 closeSpellcheckPopup();
                 closeRichContextUI();
+            });
+
+            // Auto-convert pasted URLs into clickable hyperlinks
+            editor.addEventListener('paste', (e) => {
+                const pastedText = (e.clipboardData || window.clipboardData).getData('text/plain');
+                if (!pastedText) return;
+
+                const trimmed = pastedText.trim();
+                if (/^https?:\/\/[^\s]+$/i.test(trimmed)) {
+                    e.preventDefault();
+                    pushHistorySnapshot(true);
+
+                    const sel = window.getSelection();
+                    if (!sel.rangeCount) return;
+                    const range = sel.getRangeAt(0);
+                    range.deleteContents();
+
+                    const anchor = document.createElement('a');
+                    anchor.href = trimmed;
+                    anchor.target = '_blank';
+                    anchor.rel = 'noopener noreferrer';
+                    anchor.textContent = trimmed;
+
+                    const spacer = document.createTextNode(' ');
+                    range.insertNode(spacer);
+                    range.insertNode(anchor);
+
+                    const afterRange = document.createRange();
+                    afterRange.setStart(spacer, 1);
+                    afterRange.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(afterRange);
+
+                    syncPaginationMetrics();
+                    pushHistorySnapshot(true);
+                    triggerAutosave();
+                }
+            });
+
+            // Allow clicking links inside contenteditable with Ctrl+Click or normal click
+            editor.addEventListener('click', (e) => {
+                const link = e.target.closest('a');
+                if (link && link.href && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    window.open(link.href, '_blank', 'noopener,noreferrer');
+                }
             });
 
             editor.addEventListener('keydown', (e) => {
@@ -1122,6 +1558,7 @@
                 triggerAutosave();
                 const activeCell = e.target.closest('.av-cell');
                 if (activeCell) scheduleSpellcheck(activeCell);
+                updateStatusPill(1, 1);
                 maintainCursorBreathingRoom();
             });
         }
@@ -1153,23 +1590,8 @@
             });
         }
 
-        function toggleSidebar() { sidebarPanel.classList.toggle('collapsed'); }
-        function toggleDraftsPanel() {
-            draftsPanel.classList.toggle('open');
-            if (draftsPanel.classList.contains('open')) renderDraftsList();
-        }
-        function updateHeaderModeIndicator() { headerModeIndicator.innerText = `[ ${currentMode} Active ]`; }
-
-        function adjustZoom(direction) {
-            currentZoom += direction * 2;
-            if (currentZoom < 10) currentZoom = 10;
-            if (currentZoom > 36) currentZoom = 36;
-            document.documentElement.style.setProperty('--font-size', currentZoom + 'px');
-            syncPaginationMetrics();
-        }
-
         /* =====================================================================
-           ISOLATED RICH-TEXT FORMATTING ENGINE (TOGGLES CLEANLY & NEVER BLEEDS)
+           ISOLATED RICH-TEXT FORMATTING ENGINE
            ===================================================================== */
         function closeRichContextUI() {
             richContextBar.style.display = 'none';
