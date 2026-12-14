@@ -280,32 +280,34 @@ function countSyllables(word) {
     const clean = word.toLowerCase().replace(/[^a-z']/g, '').replace(/^'+|'+$/g, '');
     if (!clean) return 0;
 
-    // Handle common English monosyllables and irregular syllable counts accurately
-    const exceptions = {
-        'the': 1, 'fire': 2, 'hour': 1, 'our': 1, 'every': 3, 'different': 3,
-        'chocolate': 3, 'interest': 3, 'evening': 2, 'family': 3, 'camera': 3,
-        'diamond': 3, 'poem': 2, 'poet': 2, 'lion': 2, 'quiet': 2, 'real': 1,
-        'idea': 3, 'area': 3, 'vehicle': 3, 'business': 2, 'vegetable': 3
+    const knownCounts = {
+        'the': 1, 'a': 1, 'i': 1, 'fire': 2, 'hour': 1, 'our': 1,
+        'every': 3, 'different': 3, 'chocolate': 3, 'interest': 3,
+        'evening': 2, 'family': 3, 'camera': 3, 'diamond': 3,
+        'poem': 2, 'poet': 2, 'lion': 2, 'quiet': 2, 'real': 1,
+        'idea': 3, 'area': 3, 'vehicle': 3, 'business': 2, 'vegetable': 3,
+        'shadow': 2, 'little': 2, 'walking': 2
     };
-    if (exceptions[clean] !== undefined) return exceptions[clean];
+    if (knownCounts[clean] !== undefined) return knownCounts[clean];
 
     if (clean.length <= 3) return 1;
 
-    let stem = clean;
-    // Strip trailing silent 'e' unless preceded by consonant + 'le' (e.g. "little" -> keeps "le")
-    if (stem.endsWith('e') && !stem.endsWith('le') && !stem.endsWith('ee') && !stem.endsWith('ye')) {
-        stem = stem.slice(0, -1);
+    // Remove silent trailing 'e' unless preceded by consonant + 'le'
+    let working = clean;
+    if (/[^aeiouy]e$/.test(working) && !/[^aeiouy]le$/.test(working)) {
+        working = working.slice(0, -1);
     }
 
-    const vowelGroups = stem.match(/[aeiouy]+/g);
-    let count = vowelGroups ? vowelGroups.length : 0;
+    // Count vowel groups (treating 'y' as vowel when not at very start)
+    const vowelMatches = working.match(/[aeiouy]+/g);
+    let syllables = vowelMatches ? vowelMatches.length : 0;
 
-    // Words ending in consonant + 'le' (like "little", "battle", "people") add a syllable if no vowel group preceded
-    if (/[^aeiouy]le$/.test(clean) && !/[aeiouy]le$/.test(clean)) {
-        count++;
+    // Subtract 1 for common silent '-ed' or '-es' endings unless preceded by t or d
+    if (/(?:[^td]ed|[^sxz]es)$/.test(clean) && syllables > 1) {
+        syllables -= 1;
     }
 
-    return Math.max(1, count);
+    return Math.max(1, syllables);
 }
 
 function getLineWordAndSyllableStats(text) {
