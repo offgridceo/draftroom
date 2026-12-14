@@ -1,330 +1,294 @@
-/* ============================================================================
-   DRAFT ROOM — LOCALSTORAGE PERSISTENCE, SAVED DRAFTS & EXPORT ENGINE
-   ============================================================================ */
+/* ==========================================================================
+   LOCALSTORAGE PERSISTENCE & EXPORT ENGINE (SUPPORTS MULTI-CHAPTER BOOKS)
+   ========================================================================== */
 
-const STORAGE_KEYS = {
-    Lyrics: 'draftroom_lyrics_content',
-    'A/V': 'draftroom_av_content',
-    Screenplay: 'draftroom_screenplay_content',
-    Random: 'draftroom_random_content',
-    Code: 'draftroom_code_content',
-    Theme: 'draftroom_theme_config',
-    Font: 'draftroom_font_config',
-    DraftsIndex: 'draftroom_internal_manifest'
-};
+function updateFontFamily(fontVal) {
+    document.documentElement.style.setProperty('--font-family', fontVal);
+    localStorage.setItem('draftroom_font', fontVal);
+}
+
+function loadFontSetting() {
+    const savedFont = localStorage.getItem('draftroom_font');
+    if (savedFont) {
+        document.documentElement.style.setProperty('--font-family', savedFont);
+        const select = document.getElementById('fontFamilySelect');
+        if (select) select.value = savedFont;
+    }
+}
 
 function triggerAutosave() {
     clearTimeout(autosaveTimeout);
     autosaveTimeout = setTimeout(() => {
-        saveContent(currentMode);
-        if (activeDraftId) {
-            saveActiveDraftSilently();
-        }
-    }, 300); 
-}
-
-function saveContent(mode) {
-    if (mode === 'A/V') {
-        const rowsData = [];
-        document.querySelectorAll('#avRowsWrapper .av-row').forEach(row => {
-            const cells = row.querySelectorAll('.av-cell');
-            rowsData.push({
-                visual: stripSpellcheckMarkup(cells[0].innerHTML),
-                audio: stripSpellcheckMarkup(cells[1].innerHTML)
+        if (currentMode === 'Book') {
+            syncCurrentChapterToState();
+            const payload = JSON.stringify({
+                chapters: bookChapters,
+                activeChapterId: activeChapterId
             });
-        });
-        localStorage.setItem(STORAGE_KEYS['A/V'], JSON.stringify(rowsData));
-    } else {
-        localStorage.setItem(STORAGE_KEYS[mode], stripSpellcheckMarkup(editor.innerHTML));
-    }
+            localStorage.setItem('draftroom_autosave_Book', payload);
+        } else {
+            const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
+            const cleanHtml = stripSpellcheckMarkup(rawHtml);
+            localStorage.setItem('draftroom_autosave_' + currentMode, cleanHtml);
+        }
+        if (activeDraftId) updateExistingDraft(activeDraftId);
+    }, 800);
 }
 
 function loadContent(mode) {
-    const storedData = localStorage.getItem(STORAGE_KEYS[mode]);
-    
-    if (mode === 'A/V') {
-        avRowsWrapper.innerHTML = '';
-        if (storedData) {
-            const parsedRows = JSON.parse(storedData);
-            if (parsedRows.length > 0) {
-                parsedRows.forEach(rowData => {
-                    const row = document.createElement('div');
-                    row.className = 'av-row';
-                    row.innerHTML = `
-                        <div class="av-cell" contenteditable="true" spellcheck="false">${rowData.visual}</div>
-                        <div class="av-cell" contenteditable="true" spellcheck="false">${rowData.audio}</div>
-                    `;
-                    avRowsWrapper.appendChild(row);
-                    const cells = row.querySelectorAll('.av-cell');
-                    runNativeSpellcheck(cells[0]);
-                    runNativeSpellcheck(cells[1]);
-                });
-                return;
-            }
+    if (mode === 'Random') mode = 'Blank';
+    const saved = localStorage.getItem('draftroom_autosave_' + mode);
+
+    if (mode === 'Book') {
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
+                    bookChapters = parsed.chapters;
+                    activeChapterId = parsed.activeChapterId || bookChapters[0].id;
+                    const activeChap = bookChapters.find(c => c.id === activeChapterId) || bookChapters[0];
+                    editor.innerHTML = activeChap.content || '';
+                    return;
+                }
+            } catch (_) {}
         }
-        addAVRow();
-    } else {
-        editor.innerHTML = storedData || (mode === 'Screenplay' ? '<div>INT. SCENE HEADLINE - DAY</div><div></div>' : '<div></div>');
-        if (mode === 'Lyrics') updateLyricsTelemetry();
-        runNativeSpellcheck(editor);
-    }
-    syncPaginationMetrics();
-}
-
-function promptSaveDraft() {
-    let manifest = JSON.parse(localStorage.getItem(STORAGE_KEYS.DraftsIndex) || '[]');
-    let existingName = "";
-    
-    if (activeDraftId) {
-        const activeRecord = manifest.find(d => d.id === activeDraftId);
-        if (activeRecord) existingName = activeRecord.title;
-    }
-
-    const titleInput = prompt("Enter a title for this file layout script:", existingName || "Untitled Composition");
-    if (titleInput === null || titleInput.trim() === "") return;
-
-    let currentPayload = "";
-    if (currentMode === 'A/V') {
-        const rowsData = [];
-        document.querySelectorAll('#avRowsWrapper .av-row').forEach(row => {
-            const cells = row.querySelectorAll('.av-cell');
-            rowsData.push({
-                visual: stripSpellcheckMarkup(cells[0].innerHTML),
-                audio: stripSpellcheckMarkup(cells[1].innerHTML)
-            });
-        });
-        currentPayload = JSON.stringify(rowsData);
-    } else {
-        currentPayload = stripSpellcheckMarkup(editor.innerHTML);
-    }
-
-    if (activeDraftId) {
-        manifest = manifest.map(d => {
-            if (d.id === activeDraftId) {
-                d.title = titleInput.trim();
-                d.timestamp = new Date().toLocaleString();
-                d.payload = currentPayload;
-                d.intentionalWords = { ...draftIntentionalWords };
-            }
-            return d;
-        });
-    } else {
-        const uniqueId = 'draft_' + Date.now();
-        manifest.push({
-            id: uniqueId,
-            title: titleInput.trim(),
-            mode: currentMode,
-            timestamp: new Date().toLocaleString(),
-            payload: currentPayload,
-            intentionalWords: { ...draftIntentionalWords }
-        });
-        activeDraftId = uniqueId;
-    }
-
-    localStorage.setItem(STORAGE_KEYS.DraftsIndex, JSON.stringify(manifest));
-    renderDraftsList();
-}
-
-function saveActiveDraftSilently() {
-    let manifest = JSON.parse(localStorage.getItem(STORAGE_KEYS.DraftsIndex) || '[]');
-    let currentPayload = "";
-    
-    if (currentMode === 'A/V') {
-        const rowsData = [];
-        document.querySelectorAll('#avRowsWrapper .av-row').forEach(row => {
-            const cells = row.querySelectorAll('.av-cell');
-            rowsData.push({
-                visual: stripSpellcheckMarkup(cells[0].innerHTML),
-                audio: stripSpellcheckMarkup(cells[1].innerHTML)
-            });
-        });
-        currentPayload = JSON.stringify(rowsData);
-    } else {
-        currentPayload = stripSpellcheckMarkup(editor.innerHTML);
-    }
-
-    manifest = manifest.map(d => {
-        if (d.id === activeDraftId) {
-            d.payload = currentPayload;
-            d.timestamp = new Date().toLocaleString();
-            d.intentionalWords = { ...draftIntentionalWords };
-        }
-        return d;
-    });
-    localStorage.setItem(STORAGE_KEYS.DraftsIndex, JSON.stringify(manifest));
-}
-
-function renderDraftsList() {
-    const manifest = JSON.parse(localStorage.getItem(STORAGE_KEYS.DraftsIndex) || '[]');
-    draftsListContainer.innerHTML = "";
-
-    if (manifest.length === 0) {
-        draftsListContainer.innerHTML = `<div style="text-align:center; color:#71717a; margin-top:20px; font-size:0.85rem;">No internal files saved yet.</div>`;
+        bookChapters = [];
+        activeChapterId = null;
+        ensureBookChaptersInitialized();
+        editor.innerHTML = '';
         return;
     }
 
-    manifest.reverse().forEach(draft => {
-        const draftItem = document.createElement('div');
-        draftItem.className = 'draft-item';
-        if (activeDraftId === draft.id) draftItem.style.borderColor = 'var(--accent-color)';
-        
-        draftItem.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span class="draft-item-title">${draft.title}</span>
-                <button class="draft-delete-btn" onclick="deleteDraft(event, '${draft.id}')">✕</button>
-            </div>
-            <div class="draft-item-meta">
-                <span style="color: var(--accent-color); font-weight:500;">${draft.mode}</span>
-                <span>${draft.timestamp.split(',')[0]}</span>
-            </div>
-        `;
-        draftItem.addEventListener('click', () => loadDraftWorkspace(draft.id));
-        draftsListContainer.appendChild(draftItem);
-    });
-}
-
-function loadDraftWorkspace(id) {
-    const manifest = JSON.parse(localStorage.getItem(STORAGE_KEYS.DraftsIndex) || '[]');
-    const targetedRecord = manifest.find(d => d.id === id);
-    if (!targetedRecord) return;
-
-    activeDraftId = targetedRecord.id;
-    currentMode = targetedRecord.mode;
-    draftIntentionalWords = targetedRecord.intentionalWords ? { ...targetedRecord.intentionalWords } : {};
-
-    editor.className = 'editor-paper';
-    editor.style.display = 'block';
-    editor.style.minHeight = '1056px';
-    avContainer.style.display = 'none';
-
-    const storedTheme = JSON.parse(localStorage.getItem(STORAGE_KEYS.Theme) || '{}');
-    document.documentElement.style.setProperty('--bg-color', storedTheme.bg || '#121214');
-    document.documentElement.style.setProperty('--text-color', storedTheme.text || '#e2e8f0');
-
-    if (currentMode === 'Lyrics') {
-        editor.classList.add('mode-lyrics');
-        editor.innerHTML = targetedRecord.payload;
-        updateLyricsTelemetry();
-        runNativeSpellcheck(editor);
-    } else if (currentMode === 'A/V') {
-        editor.style.display = 'none';
-        avContainer.style.display = 'flex';
-        avRowsWrapper.innerHTML = '';
-        const parsedRows = JSON.parse(targetedRecord.payload);
-        parsedRows.forEach(rowData => {
-            const row = document.createElement('div');
-            row.className = 'av-row';
-            row.innerHTML = `
-                <div class="av-cell" contenteditable="true" spellcheck="false">${rowData.visual}</div>
-                <div class="av-cell" contenteditable="true" spellcheck="false">${rowData.audio}</div>
-            `;
-            avRowsWrapper.appendChild(row);
-            const cells = row.querySelectorAll('.av-cell');
-            runNativeSpellcheck(cells[0]);
-            runNativeSpellcheck(cells[1]);
-        });
-    } else if (currentMode === 'Screenplay') {
-        editor.classList.add('mode-screenplay');
-        editor.innerHTML = targetedRecord.payload;
-        runNativeSpellcheck(editor);
-    } else if (currentMode === 'Random') {
-        editor.classList.add('mode-random');
-        editor.innerHTML = targetedRecord.payload;
-        runNativeSpellcheck(editor);
-    } else if (currentMode === 'Code') {
-        editor.classList.add('mode-code');
-        editor.innerHTML = targetedRecord.payload;
-        processSyntaxHighlighting();
+    if (saved !== null) {
+        if (mode === 'A/V') avRowsWrapper.innerHTML = saved;
+        else editor.innerHTML = saved;
+    } else {
+        if (mode === 'A/V') {
+            avRowsWrapper.innerHTML = `<div class="av-row"><div class="av-cell" contenteditable="true" spellcheck="false"></div><div class="av-cell" contenteditable="true" spellcheck="false"></div></div>`;
+        } else {
+            editor.innerHTML = '';
+        }
     }
-    
-    toggleDraftsPanel();
-    updateHeaderModeIndicator();
-    syncPaginationMetrics();
-    saveContent(currentMode);
 }
 
-function deleteDraft(event, id) {
+function getSavedDrafts() {
+    try { return JSON.parse(localStorage.getItem('draftroom_saved_drafts') || '[]'); }
+    catch (e) { return []; }
+}
+
+function promptSaveDraft() {
+    let defaultTitle = "";
+    if (activeDraftId) {
+        const existing = getSavedDrafts().find(d => d.id === activeDraftId);
+        if (existing) defaultTitle = existing.title;
+    }
+    if (!defaultTitle) {
+        let rawText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
+        defaultTitle = rawText.split('\n')[0].substring(0, 30) || `${currentMode} Draft`;
+    }
+    const title = prompt("Save Draft Title:", defaultTitle);
+    if (!title) return;
+
+    const drafts = getSavedDrafts();
+    let contentPayload = "";
+
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        contentPayload = JSON.stringify({
+            chapters: bookChapters,
+            activeChapterId: activeChapterId
+        });
+    } else {
+        const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
+        contentPayload = stripSpellcheckMarkup(rawHtml);
+    }
+
+    const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    if (activeDraftId) {
+        const idx = drafts.findIndex(d => d.id === activeDraftId);
+        if (idx !== -1) {
+            drafts[idx].title = title;
+            drafts[idx].mode = currentMode;
+            drafts[idx].content = contentPayload;
+            drafts[idx].updatedAt = timestamp;
+            drafts[idx].intentionalWords = draftIntentionalWords;
+            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+            renderDraftsList();
+            return;
+        }
+    }
+
+    const newDraft = {
+        id: 'draft_' + Date.now(),
+        title: title,
+        mode: currentMode,
+        content: contentPayload,
+        updatedAt: timestamp,
+        intentionalWords: draftIntentionalWords
+    };
+    drafts.unshift(newDraft);
+    activeDraftId = newDraft.id;
+    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+    renderDraftsList();
+}
+
+function updateExistingDraft(id) {
+    const drafts = getSavedDrafts();
+    const idx = drafts.findIndex(d => d.id === id);
+    if (idx !== -1) {
+        if (currentMode === 'Book') {
+            syncCurrentChapterToState();
+            drafts[idx].content = JSON.stringify({
+                chapters: bookChapters,
+                activeChapterId: activeChapterId
+            });
+        } else {
+            const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
+            drafts[idx].content = stripSpellcheckMarkup(rawHtml);
+        }
+        drafts[idx].mode = currentMode;
+        drafts[idx].updatedAt = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        drafts[idx].intentionalWords = draftIntentionalWords;
+        localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+    }
+}
+
+function loadSavedDraft(id) {
+    const draft = getSavedDrafts().find(d => d.id === id);
+    if (!draft) return;
+
+    activeDraftId = draft.id;
+    draftIntentionalWords = draft.intentionalWords || {};
+
+    const normalizedMode = draft.mode === 'Random' ? 'Blank' : draft.mode;
+    switchMode(normalizedMode, true);
+
+    if (normalizedMode === 'Book') {
+        try {
+            const parsed = JSON.parse(draft.content);
+            if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
+                bookChapters = parsed.chapters;
+                activeChapterId = parsed.activeChapterId || bookChapters[0].id;
+            } else {
+                bookChapters = [];
+                activeChapterId = null;
+                ensureBookChaptersInitialized();
+            }
+        } catch (_) {
+            bookChapters = [{
+                id: 'chap_' + Date.now(),
+                title: 'Chapter 1',
+                content: draft.content || '',
+                notes: ''
+            }];
+            activeChapterId = bookChapters[0].id;
+        }
+        const activeChap = bookChapters.find(c => c.id === activeChapterId) || bookChapters[0];
+        editor.innerHTML = activeChap.content || '';
+        renderBookChaptersList();
+        loadActiveChapterNotes();
+        runNativeSpellcheck(editor);
+    } else if (normalizedMode === 'A/V') {
+        avRowsWrapper.innerHTML = draft.content;
+        avRowsWrapper.querySelectorAll('.av-cell').forEach(c => runNativeSpellcheck(c));
+    } else {
+        editor.innerHTML = draft.content;
+        if (normalizedMode === 'Lyrics') updateLyricsTelemetry();
+        runNativeSpellcheck(editor);
+    }
+
+    undoStack = [];
+    redoStack = [];
+    pushHistorySnapshot(true);
+    syncPaginationMetrics();
+    toggleDraftsPanel();
+}
+
+function deleteSavedDraft(id, event) {
     event.stopPropagation();
-    if (!confirm("Confirm complete deletion of this saved script?")) return;
-    
-    let manifest = JSON.parse(localStorage.getItem(STORAGE_KEYS.DraftsIndex) || '[]');
-    manifest = manifest.filter(d => d.id !== id);
-    localStorage.setItem(STORAGE_KEYS.DraftsIndex, JSON.stringify(manifest));
-    
+    const updated = getSavedDrafts().filter(d => d.id !== id);
+    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(updated));
     if (activeDraftId === id) activeDraftId = null;
     renderDraftsList();
 }
 
-function updateFontFamily(fontValue) {
-    document.documentElement.style.setProperty('--font-family', fontValue);
-    localStorage.setItem(STORAGE_KEYS.Font, fontValue);
-    syncPaginationMetrics();
+function renderDraftsList() {
+    const drafts = getSavedDrafts();
+    draftsListContainer.innerHTML = '';
+    if (drafts.length === 0) {
+        draftsListContainer.innerHTML = '<div style="color:#71717a; font-size:0.85rem; text-align:center; margin-top:20px;">No saved drafts yet. Press Ctrl+S to save.</div>';
+        return;
+    }
+    drafts.forEach(d => {
+        const displayMode = d.mode === 'Random' ? 'Blank' : d.mode;
+        const item = document.createElement('div');
+        item.className = 'draft-item';
+        item.onclick = () => loadSavedDraft(d.id);
+        item.innerHTML = `
+            <div class="draft-item-title">${d.title}</div>
+            <div class="draft-item-meta">
+                <span>[${displayMode}] • ${d.updatedAt}</span>
+                <button class="draft-delete-btn" onclick="deleteSavedDraft('${d.id}', event)">Delete</button>
+            </div>
+        `;
+        draftsListContainer.appendChild(item);
+    });
 }
 
-function loadFontSetting() {
-    const storedFont = localStorage.getItem(STORAGE_KEYS.Font);
-    if (storedFont) {
-        document.documentElement.style.setProperty('--font-family', storedFont);
-        document.getElementById('fontFamilySelect').value = storedFont;
-    }
-}
-
-function applyColorChange(target, value) {
-    const storedTheme = JSON.parse(localStorage.getItem(STORAGE_KEYS.Theme) || '{}');
-    
-    if (target === 'bg') {
-        document.documentElement.style.setProperty('--bg-color', value);
-        storedTheme.bg = value;
-    } else if (target === 'text') {
-        document.documentElement.style.setProperty('--text-color', value);
-        storedTheme.text = value;
-    } else if (target === 'panel') {
-        document.documentElement.style.setProperty('--panel-bg', value);
-        storedTheme.panel = value;
-    }
-    localStorage.setItem(STORAGE_KEYS.Theme, JSON.stringify(storedTheme));
-}
-
-function loadThemeSettings() {
-    const storedTheme = JSON.parse(localStorage.getItem(STORAGE_KEYS.Theme) || '{}');
-    if (storedTheme.bg) {
-        document.documentElement.style.setProperty('--bg-color', storedTheme.bg);
-        document.getElementById('bgColorPicker').value = storedTheme.bg;
-    }
-    if (storedTheme.text) {
-        document.documentElement.style.setProperty('--text-color', storedTheme.text);
-        document.getElementById('textColorPicker').value = storedTheme.text;
-    }
-    if (storedTheme.panel) {
-        document.documentElement.style.setProperty('--panel-bg', storedTheme.panel);
-        document.getElementById('panelColorPicker').value = storedTheme.panel;
-    }
+function htmlToPlainText(htmlStr) {
+    const temp = document.createElement('div');
+    temp.innerHTML = stripSpellcheckMarkup(htmlStr || '');
+    return temp.innerText.replace(/\u200B/g, '').trim();
 }
 
 function exportTXT() {
-    let outputText = "";
-    const timestamp = new Date().toISOString().slice(0,10);
-    
-    if (currentMode === 'A/V') {
-        document.querySelectorAll('#avRowsWrapper .av-row').forEach((row, idx) => {
+    let textContent = "";
+
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        textContent = bookChapters.map(chap => {
+            const body = htmlToPlainText(chap.content);
+            return `${chap.title.toUpperCase()}\n${'='.repeat(chap.title.length)}\n\n${body}`;
+        }).join('\n\n\n----------------------------------------\n\n\n');
+    } else if (currentMode === 'A/V') {
+        const rows = avRowsWrapper.querySelectorAll('.av-row');
+        rows.forEach((row, index) => {
             const cells = row.querySelectorAll('.av-cell');
-            outputText += `[SCENE SEQUENCE ${idx + 1}]\n`;
-            outputText += `VISUAL:\n${cells[0].innerText}\n\n`;
-            outputText += `AUDIO:\n${cells[1].innerText}\n`;
-            outputText += `==================================================\n\n`;
+            textContent += `[SCENE ${index + 1}]\nVISUAL: ${cells[0].innerText.trim()}\nAUDIO:  ${cells[1].innerText.trim()}\n----------------------------------------\n`;
         });
     } else {
-        outputText = editor.innerText;
+        textContent = editor.innerText.replace(/\u200B/g, '');
     }
 
-    const textBlob = new Blob([outputText], { type: 'text/plain;charset=utf-8' });
-    const downloaderElement = document.createElement('a');
-    downloaderElement.href = URL.createObjectURL(textBlob);
-    downloaderElement.download = `DRAFT_ROOM_${currentMode.toUpperCase()}_${timestamp}.txt`;
-    downloaderElement.click();
-    URL.revokeObjectURL(downloaderElement.href);
+    const blob = new Blob([textContent], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `DraftRoom_${currentMode}_${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
 }
 
 function exportPDF() {
+    closeSpellcheckPopup();
+    closeRichContextUI();
+
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        const originalHtml = editor.innerHTML;
+        const stitchedHtml = bookChapters.map((chap, idx) => {
+            const pageBreakStyle = idx > 0 ? 'page-break-before: always; margin-top: 32px;' : '';
+            return `<div style="${pageBreakStyle}"><h2 style="margin-bottom: 16px; font-weight: 700;">${chap.title}</h2>${stripSpellcheckMarkup(chap.content || '')}</div>`;
+        }).join('');
+
+        editor.innerHTML = stitchedHtml;
+        window.print();
+        editor.innerHTML = originalHtml;
+        runNativeSpellcheck(editor);
+        syncPaginationMetrics();
+        return;
+    }
+
     window.print();
 }
