@@ -1,15 +1,7 @@
 /* ==========================================================================
-   MODE CONFIGURATION, LYRICS SONG MAP / METRONOME & BOOK ENGINE
+   MODE CONFIGURATION & TELEMETRY ENGINE (LYRICS / BOOK / BLANK)
+   (A/V, Screenplay, and Code remain preserved in code for future reactivation)
    ========================================================================== */
-
-let lyricsScratchpadText = '';
-let lyricsBpmValue = 106;
-let metronomeIntervalId = null;
-let metronomeBeatIndex = 0;
-let metronomeAudioCtx = null;
-
-const NUMBERED_SECTION_TAGS = new Set(['VERSE']);
-const STATIC_SECTION_TAGS = ['HOOK', 'CHORUS', 'BRIDGE', 'INTRO', 'OUTRO'];
 
 function triggerNewDraftFlow() {
     const modeInput = prompt("Select draft mode:\n1 = Lyrics\n2 = Book\n3 = Blank", "1");
@@ -27,15 +19,12 @@ function triggerNewDraftFlow() {
         return;
     }
 
-    stopMetronome();
     activeDraftId = null;
     draftIntentionalWords = {};
     undoStack = [];
     redoStack = [];
     bookChapters = [];
     activeChapterId = null;
-    lyricsScratchpadText = '';
-    lyricsBpmValue = 106;
 
     switchMode(chosenMode, true);
 
@@ -54,21 +43,13 @@ function triggerNewDraftFlow() {
         editor.innerHTML = '';
     }
 
-    syncLyricsScratchpadUI();
     syncPaginationMetrics();
     pushHistorySnapshot(true);
 }
 
 function switchMode(newMode, skipLoad = false) {
     if (newMode === 'Random') newMode = 'Blank';
-    if (newMode !== 'Lyrics') {
-        stopMetronome();
-    }
-
     currentMode = newMode;
-    if (typeof setModeBodyClass === 'function') {
-        setModeBodyClass();
-    }
     updateHeaderModeIndicator();
 
     editor.className = 'editor-paper';
@@ -89,283 +70,11 @@ function switchMode(newMode, skipLoad = false) {
     }
 
     if (newMode === 'Lyrics') {
-        ensureLyricsLineWrappers();
-        renumberVerseHeaders();
         updateLyricsTelemetry();
-        renderLyricsSongMap();
     }
 
     syncBookModeUI();
-    if (typeof syncLyricsModeUI === 'function') {
-        syncLyricsModeUI();
-    }
     syncPaginationMetrics();
-}
-
-/* ==========================================================================
-   LYRICS MODE: SONG MAP, BPM METRONOME & RHYME SCRATCHPAD
-   ========================================================================== */
-function getSectionBaseName(labelText) {
-    const cleaned = (labelText || '')
-        .replace(/^\[|\]$/g, '')
-        .trim()
-        .toUpperCase();
-    if (/^VERSE(?:\s+\d+)?$/.test(cleaned)) return 'VERSE';
-    if (STATIC_SECTION_TAGS.includes(cleaned)) return cleaned;
-    return null;
-}
-
-function renumberVerseHeaders() {
-    if (currentMode !== 'Lyrics') return;
-    let verseIndex = 0;
-
-    editor.querySelectorAll('.section-tag').forEach((tagEl) => {
-        const base = getSectionBaseName(tagEl.textContent);
-        if (base === 'VERSE') {
-            verseIndex += 1;
-            tagEl.textContent = `VERSE ${verseIndex}`;
-        } else if (base) {
-            tagEl.textContent = base;
-        }
-    });
-
-    Array.from(editor.children).forEach((div) => {
-        if (div.querySelector('.section-tag')) return;
-        const raw = div.innerText.replace(/\u200B/g, '').trim();
-        const bracketMatch = raw.match(/^\[([^\]]+)\]$/);
-        if (bracketMatch) {
-            const base = getSectionBaseName(bracketMatch[1]);
-            if (base === 'VERSE') {
-                verseIndex += 1;
-                div.textContent = `[VERSE ${verseIndex}]`;
-            } else if (base) {
-                div.textContent = `[${base}]`;
-            }
-        }
-    });
-}
-
-function getLyricsSections() {
-    const sections = [];
-    const blocks = Array.from(editor.children).filter(el => el.tagName === 'DIV');
-
-    blocks.forEach((div, idx) => {
-        const tagEl = div.querySelector('.section-tag');
-        let title = '';
-        if (tagEl) {
-            title = tagEl.textContent.replace(/^\[|\]$/g, '').trim();
-        } else {
-            const raw = div.innerText.replace(/\u200B/g, '').trim();
-            const m = raw.match(/^\[([^\]]+)\]$/);
-            if (m) title = m[1].trim();
-        }
-
-        if (title) {
-            sections.push({
-                index: sections.length + 1,
-                title: title.toUpperCase(),
-                blockEl: div,
-                blockIndex: idx
-            });
-        }
-    });
-
-    return sections;
-}
-
-function renderLyricsSongMap() {
-    const listEl = document.getElementById('lyricsSongMapList');
-    if (!listEl) return;
-
-    renumberVerseHeaders();
-    const sections = getLyricsSections();
-    listEl.innerHTML = '';
-
-    if (sections.length === 0) {
-        listEl.innerHTML = '<div class="lyrics-empty-hint">Type /verse, /hook, /chorus, /bridge, /intro, or /outro to add sections.</div>';
-        return;
-    }
-
-    sections.forEach((sec) => {
-        const item = document.createElement('button');
-        item.type = 'button';
-        item.className = 'lyrics-map-item';
-        item.innerHTML = `
-            <span class="lyrics-map-badge">${String(sec.index).padStart(2, '0')}</span>
-            <span class="lyrics-map-label"></span>
-        `;
-        item.querySelector('.lyrics-map-label').textContent = sec.title;
-
-        item.addEventListener('click', () => {
-            jumpToLyricsSection(sec.blockEl);
-        });
-
-        listEl.appendChild(item);
-    });
-}
-
-function jumpToLyricsSection(targetBlock) {
-    if (!targetBlock || !editorContainer) return;
-
-    const containerRect = editorContainer.getBoundingClientRect();
-    const blockRect = targetBlock.getBoundingClientRect();
-    const desiredScrollTop = editorContainer.scrollTop + (blockRect.top - containerRect.top) - 90;
-
-    editorContainer.scrollTo({
-        top: Math.max(0, desiredScrollTop),
-        behavior: 'smooth'
-    });
-
-    targetBlock.classList.remove('lyrics-section-flash');
-    void targetBlock.offsetWidth;
-    targetBlock.classList.add('lyrics-section-flash');
-    setTimeout(() => {
-        targetBlock.classList.remove('lyrics-section-flash');
-    }, 1100);
-}
-
-function syncLyricsScratchpadUI() {
-    const bpmInput = document.getElementById('lyricsBpmInput');
-    const padTextarea = document.getElementById('lyricsScratchpadTextarea');
-    if (bpmInput) {
-        const safeBpm = Math.min(300, Math.max(30, parseInt(lyricsBpmValue, 10) || 106));
-        lyricsBpmValue = safeBpm;
-        bpmInput.value = String(safeBpm);
-    }
-    if (padTextarea && padTextarea.value !== lyricsScratchpadText) {
-        padTextarea.value = lyricsScratchpadText;
-    }
-}
-
-function handleLyricsBpmChange(rawValue) {
-    const parsed = parseInt(String(rawValue || '').replace(/[^\d]/g, ''), 10);
-    if (!isNaN(parsed)) {
-        lyricsBpmValue = Math.min(300, Math.max(30, parsed));
-        if (metronomeIntervalId !== null) {
-            restartMetronomeLoop();
-        }
-        triggerAutosave();
-    }
-}
-
-function handleLyricsScratchpadInput() {
-    const padTextarea = document.getElementById('lyricsScratchpadTextarea');
-    if (padTextarea) {
-        lyricsScratchpadText = padTextarea.value;
-        triggerAutosave();
-    }
-}
-
-function ensureMetronomeAudioContext() {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return null;
-    if (!metronomeAudioCtx) {
-        metronomeAudioCtx = new AudioCtx();
-    }
-    if (metronomeAudioCtx.state === 'suspended') {
-        metronomeAudioCtx.resume();
-    }
-    return metronomeAudioCtx;
-}
-
-function playCrispMetronomeTick(isDownbeat = false) {
-    const ctx = ensureMetronomeAudioContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-
-    const clickOsc = ctx.createOscillator();
-    const clickGain = ctx.createGain();
-    clickOsc.type = 'triangle';
-    clickOsc.frequency.setValueAtTime(isDownbeat ? 1760 : 1240, now);
-    clickOsc.frequency.exponentialRampToValueAtTime(isDownbeat ? 880 : 620, now + 0.022);
-
-    clickGain.gain.setValueAtTime(0.0001, now);
-    clickGain.gain.linearRampToValueAtTime(isDownbeat ? 0.22 : 0.14, now + 0.002);
-    clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.028);
-
-    clickOsc.connect(clickGain);
-    clickGain.connect(ctx.destination);
-    clickOsc.start(now);
-    clickOsc.stop(now + 0.032);
-
-    const bodyOsc = ctx.createOscillator();
-    const bodyGain = ctx.createGain();
-    bodyOsc.type = 'sine';
-    bodyOsc.frequency.setValueAtTime(isDownbeat ? 220 : 165, now);
-    bodyOsc.frequency.exponentialRampToValueAtTime(75, now + 0.035);
-
-    bodyGain.gain.setValueAtTime(0.0001, now);
-    bodyGain.gain.linearRampToValueAtTime(isDownbeat ? 0.16 : 0.09, now + 0.002);
-    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
-
-    bodyOsc.connect(bodyGain);
-    bodyGain.connect(ctx.destination);
-    bodyOsc.start(now);
-    bodyOsc.stop(now + 0.045);
-
-    const pulseEl = document.getElementById('lyricsMetronomePulse');
-    if (pulseEl) {
-        pulseEl.classList.remove('beat-on', 'downbeat-on');
-        void pulseEl.offsetWidth;
-        pulseEl.classList.add(isDownbeat ? 'downbeat-on' : 'beat-on');
-    }
-}
-
-function restartMetronomeLoop() {
-    if (metronomeIntervalId !== null) {
-        clearInterval(metronomeIntervalId);
-        metronomeIntervalId = null;
-    }
-    const bpm = Math.min(300, Math.max(30, parseInt(lyricsBpmValue, 10) || 106));
-    const intervalMs = (60 / bpm) * 1000;
-
-    playCrispMetronomeTick(metronomeBeatIndex % 4 === 0);
-    metronomeBeatIndex = (metronomeBeatIndex + 1) % 4;
-
-    metronomeIntervalId = setInterval(() => {
-        playCrispMetronomeTick(metronomeBeatIndex % 4 === 0);
-        metronomeBeatIndex = (metronomeBeatIndex + 1) % 4;
-    }, intervalMs);
-}
-
-function startMetronome() {
-    const bpmInput = document.getElementById('lyricsBpmInput');
-    if (bpmInput) {
-        handleLyricsBpmChange(bpmInput.value);
-    }
-    metronomeBeatIndex = 0;
-    restartMetronomeLoop();
-    updateMetronomeButtonState(true);
-}
-
-function stopMetronome() {
-    if (metronomeIntervalId !== null) {
-        clearInterval(metronomeIntervalId);
-        metronomeIntervalId = null;
-    }
-    metronomeBeatIndex = 0;
-    updateMetronomeButtonState(false);
-}
-
-function toggleMetronome() {
-    if (metronomeIntervalId !== null) {
-        stopMetronome();
-    } else {
-        startMetronome();
-    }
-}
-
-function updateMetronomeButtonState(isRunning) {
-    const btn = document.getElementById('lyricsMetronomeToggleBtn');
-    const pulseEl = document.getElementById('lyricsMetronomePulse');
-    if (btn) {
-        btn.textContent = isRunning ? '■ Stop' : '▶ Start';
-        btn.classList.toggle('running', isRunning);
-    }
-    if (pulseEl && !isRunning) {
-        pulseEl.classList.remove('beat-on', 'downbeat-on');
-    }
 }
 
 /* ==========================================================================
@@ -583,14 +292,17 @@ function countSyllables(word) {
 
     if (clean.length <= 3) return 1;
 
+    // Remove silent trailing 'e' unless preceded by consonant + 'le'
     let working = clean;
     if (/[^aeiouy]e$/.test(working) && !/[^aeiouy]le$/.test(working)) {
         working = working.slice(0, -1);
     }
 
+    // Count vowel groups (treating 'y' as vowel when not at very start)
     const vowelMatches = working.match(/[aeiouy]+/g);
     let syllables = vowelMatches ? vowelMatches.length : 0;
 
+    // Subtract 1 for common silent '-ed' or '-es' endings unless preceded by t or d
     if (/(?:[^td]ed|[^sxz]es)$/.test(clean) && syllables > 1) {
         syllables -= 1;
     }
@@ -621,65 +333,10 @@ function getLineWordAndSyllableStats(text) {
     return { wordCount, syllableCount };
 }
 
-function ensureLyricsLineWrappers() {
-    if (currentMode !== 'Lyrics') return;
-    if (editor.childNodes.length === 0) return;
-
-    const hasUnwrappedContent = Array.from(editor.childNodes).some(node => {
-        if (node.nodeName === 'DIV') return false;
-        if (node.nodeName === 'BR') return true;
-        if (node.nodeType === Node.TEXT_NODE) {
-            return node.textContent.replace(/\u200B/g, '').trim() !== '';
-        }
-        return true;
-    });
-
-    if (!hasUnwrappedContent) return;
-
-    const hadFocus = document.activeElement === editor;
-    const lines = [];
-    let bufferHtml = '';
-
-    Array.from(editor.childNodes).forEach(node => {
-        if (node.nodeName === 'DIV') {
-            if (bufferHtml.replace(/<br\s*\/?>|\u200B/gi, '').trim() !== '') {
-                lines.push(bufferHtml);
-                bufferHtml = '';
-            }
-            lines.push(node.innerHTML);
-        } else if (node.nodeName === 'BR') {
-            lines.push(bufferHtml);
-            bufferHtml = '';
-        } else {
-            bufferHtml += node.nodeType === Node.TEXT_NODE ? node.textContent : node.outerHTML;
-        }
-    });
-
-    if (bufferHtml.replace(/<br\s*\/?>|\u200B/gi, '').trim() !== '') {
-        lines.push(bufferHtml);
-    }
-
-    if (lines.length > 0) {
-        editor.innerHTML = lines.map(html => `<div>${html || '<br>'}</div>`).join('');
-        if (hadFocus) {
-            const sel = window.getSelection();
-            const lastDiv = editor.lastElementChild;
-            if (sel && lastDiv) {
-                const range = document.createRange();
-                range.selectNodeContents(lastDiv);
-                range.collapse(false);
-                sel.removeAllRanges();
-                sel.addRange(range);
-            }
-        }
-    }
-}
-
 function updateLyricsTelemetry() {
     if (currentMode !== 'Lyrics') return;
-    ensureLyricsLineWrappers();
     const lines = Array.from(editor.children).filter(el => el.tagName === 'DIV');
-    let lineCounter = 0;
+    let barCounter = 0;
 
     lines.forEach(div => {
         const text = div.innerText.replace(/\u200B/g, '').trim();
@@ -688,52 +345,39 @@ function updateLyricsTelemetry() {
         if (!text || isSectionHeader) {
             div.removeAttribute('data-bar-num');
             div.removeAttribute('data-bar-meta');
+            if (isSectionHeader) {
+                barCounter = 0;
+            }
             return;
         }
 
-        lineCounter++;
+        barCounter++;
         const { wordCount, syllableCount } = getLineWordAndSyllableStats(text);
-        div.setAttribute('data-bar-num', String(lineCounter).padStart(2, '0'));
-        div.setAttribute('data-bar-meta', `(W:${wordCount}, S:${syllableCount})`);
+        div.setAttribute('data-bar-num', String(barCounter).padStart(2, '0'));
+        div.setAttribute('data-bar-meta', `W:${wordCount}, S:${syllableCount}`);
     });
 }
 
 function processSlashCommands() {
-    if (currentMode !== 'Lyrics') return;
     const sel = window.getSelection();
     if (!sel.rangeCount) return;
     const node = sel.getRangeAt(0).startContainer;
     if (node.nodeType === Node.TEXT_NODE) {
         const text = node.textContent;
-        const match = text.match(/\/(verse|hook|chorus|bridge|intro|outro)(?:\s|$)/i);
+        const match = text.match(/\/(verse|hook|chorus|bridge|intro|outro)\s$/i);
         if (match) {
-            const rawTag = match[1].toUpperCase();
-            let finalLabel = rawTag;
-
-            if (NUMBERED_SECTION_TAGS.has(rawTag)) {
-                const existingVerses = getLyricsSections().filter(s => s.title.startsWith('VERSE')).length;
-                finalLabel = `VERSE ${existingVerses + 1}`;
-            }
-
+            const tag = match[1].toUpperCase();
             const span = document.createElement('span');
             span.className = 'section-tag';
-            span.textContent = finalLabel;
-
+            span.innerText = `[${tag}]`;
             const beforeText = text.substring(0, match.index);
-            const afterText = text.substring(match.index + match[0].length);
             node.textContent = beforeText;
-
             const parent = node.parentNode;
             parent.insertBefore(span, node.nextSibling);
-
-            const trailingNode = document.createTextNode(afterText || '\u00A0');
-            parent.insertBefore(trailingNode, span.nextSibling);
-
-            renumberVerseHeaders();
-            renderLyricsSongMap();
-
+            const spaceNode = document.createTextNode('\u00A0');
+            parent.insertBefore(spaceNode, span.nextSibling);
             const range = document.createRange();
-            range.setStart(trailingNode, trailingNode.textContent.length);
+            range.setStart(spaceNode, 1);
             range.collapse(true);
             sel.removeAllRanges();
             sel.addRange(range);
