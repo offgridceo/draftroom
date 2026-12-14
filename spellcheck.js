@@ -194,12 +194,44 @@ function evaluateWordSpelling(rawWord, lineText = '', fullDraftText = '') {
     return null;
 }
 
+/* Exact DOM Caret Bookmark (Preserves exact line & empty <div><br></div> positions) */
+function insertCaretBookmark(targetRoot) {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    if (!targetRoot.contains(range.startContainer)) return null;
+
+    const marker = document.createElement('span');
+    marker.setAttribute('data-caret-bookmark', 'true');
+    marker.style.display = 'none';
+
+    const collapsed = range.cloneRange();
+    collapsed.collapse(true);
+    collapsed.insertNode(marker);
+    return marker;
+}
+
+function restoreCaretBookmark(targetRoot) {
+    const marker = targetRoot.querySelector('span[data-caret-bookmark="true"]');
+    if (!marker) return;
+
+    const sel = window.getSelection();
+    const range = document.createRange();
+    range.setStartBefore(marker);
+    range.collapse(true);
+    marker.remove();
+
+    sel.removeAllRanges();
+    sel.addRange(range);
+}
+
 function runNativeSpellcheck(targetRoot) {
     if (!targetRoot) return;
     if (currentMode === 'Code') return;
 
     const fullText = targetRoot.innerText || '';
 
+    // Auto-whitelist any custom spelling repeated 2+ times in the same draft
     const allTokens = fullText.match(/[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ']+/g) || [];
     const occurrenceMap = {};
     for (const tok of allTokens) {
@@ -212,21 +244,17 @@ function runNativeSpellcheck(targetRoot) {
         }
     }
 
+    // Place exact DOM bookmark at cursor before touching spans
     const isFocusedInside = targetRoot.contains(document.activeElement) || document.activeElement === targetRoot;
-    const savedOffset = isFocusedInside ? getCaretCharacterOffsetWithin(targetRoot) : null;
+    const bookmark = isFocusedInside ? insertCaretBookmark(targetRoot) : null;
 
+    // Identify the active line block so we don't underline the word currently being typed
+    const activeLineBlock = bookmark ? (bookmark.parentElement.closest('div') || targetRoot) : null;
+
+    // Unwrap existing .spell-error spans cleanly
     targetRoot.querySelectorAll('.spell-error').forEach(span => {
         span.replaceWith(document.createTextNode(span.textContent));
     });
-    targetRoot.normalize();
-
-    if (savedOffset !== null) {
-        setCaretPositionWithin(targetRoot, savedOffset);
-    }
-
-    const sel = window.getSelection();
-    const activeNode = sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
-    const activeOffset = sel.rangeCount ? sel.getRangeAt(0).startOffset : 0;
 
     const walker = document.createTreeWalker(targetRoot, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
@@ -234,6 +262,7 @@ function runNativeSpellcheck(targetRoot) {
             const parent = node.parentElement;
             if (!parent) return NodeFilter.FILTER_REJECT;
             if (parent.closest('.section-tag')) return NodeFilter.FILTER_REJECT;
+            if (parent.hasAttribute('data-caret-bookmark')) return NodeFilter.FILTER_REJECT;
             return NodeFilter.FILTER_ACCEPT;
         }
     });
@@ -249,6 +278,9 @@ function runNativeSpellcheck(targetRoot) {
         const parentBlock = textNode.parentElement ? (textNode.parentElement.closest('div') || targetRoot) : targetRoot;
         const lineText = parentBlock.innerText || text;
 
+        // Check if the bookmark sits immediately after this text node (user is actively typing at its end)
+        const isTouchingCaretAtEnd = bookmark && textNode.nextSibling === bookmark;
+
         const wordRegex = /[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ']+/g;
         let match;
         let lastIndex = 0;
@@ -260,8 +292,8 @@ function runNativeSpellcheck(targetRoot) {
             const start = match.index;
             const end = start + word.length;
 
-            const isCaretInsideOrTouchingWord = (textNode === activeNode && activeOffset >= start && activeOffset <= end);
-            const suggestion = isCaretInsideOrTouchingWord ? null : evaluateWordSpelling(word, lineText, fullText);
+            const skipCurrentWord = isTouchingCaretAtEnd && end === text.length;
+            const suggestion = skipCurrentWord ? null : evaluateWordSpelling(word, lineText, fullText);
 
             if (suggestion) {
                 if (start > lastIndex) {
@@ -285,9 +317,10 @@ function runNativeSpellcheck(targetRoot) {
         }
     }
 
-    if (savedOffset !== null) {
-        setCaretPositionWithin(targetRoot, savedOffset);
+    if (bookmark) {
+        restoreCaretBookmark(targetRoot);
     }
+    targetRoot.normalize();
 }
 
 function scheduleSpellcheck(targetRoot) {
@@ -304,6 +337,7 @@ function stripSpellcheckMarkup(htmlString) {
     temp.querySelectorAll('.spell-error').forEach(span => {
         span.replaceWith(document.createTextNode(span.textContent));
     });
+    temp.querySelectorAll('span[data-caret-bookmark]').forEach(span => span.remove());
     return temp.innerHTML;
 }
 
