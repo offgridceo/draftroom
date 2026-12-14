@@ -1,6 +1,5 @@
 /* ============================================================================
    DRAFT ROOM — BILINGUAL SPELLCHECK LEXICON (ENGLISH & SPANISH)
-   Place this file in the exact same directory as index.html
    ============================================================================ */
 
 window.DRAFTROOM_LEXICON = (function () {
@@ -42,7 +41,7 @@ window.DRAFTROOM_LEXICON = (function () {
         age aged agency agenda agent aggressive aggressively ago agree agreed agreeing agreement ahead aid aim aimed
         aiming air aircraft airline airport alarm album alcohol alert alien alike alive all allegation allege alleged
         alley alliance allow allowed allowing ally almost alone along alongside aloud already also alter altered
-        alternative although altogether always amateur amazing ambition ambitious among amount ample analysis analyst
+        alternative although altogether always amateur amazing ambition among amount ample analysis analyst
         analyze analyzed ancient and anger angle angry animal ankle anniversary announce announced announcement
         announcing annual annually another answer answered answering anticipate anxiety anxious any anybody anymore
         anyone anything anyway anywhere apart apartment apologize apology apparent apparently appeal appealed
@@ -57,7 +56,7 @@ window.DRAFTROOM_LEXICON = (function () {
         attend attendance attended attending attention attitude attorney attract attracted attracting attraction
         attractive attribute audience audio audit aunt author authority authorize authorized auto automatic
         automatically autumn available avenue average avoid avoided avoiding awake award awarded aware awareness
-        away awesome awful awkward baby back background backward backwards bacon badge badly bag bake balance
+        away awesome awful awkward baby back background backward backwards bacon badge bag bake balance
         balanced ball balloon ban band bank banker banking bankruptcy bar bare barely barrel barrier base baseball
         based basic basically basis basket basketball bat bath bathroom battery battle bay be beach beam bean bear
         beard beast beat beaten beating beautiful beautifully beauty became because become becomes becoming bed
@@ -67,14 +66,14 @@ window.DRAFTROOM_LEXICON = (function () {
         bike bill billion bind biological biology bird birth birthday bit bite bitter black blade blame blamed
         blank blanket blast blaze bleed blend bless blessed blind blink block blocked blocking blonde blood bloody
         blow blowing blown blue board boat body boil bold bomb bond bone bonus book boom boost boot border bore
-        bored boring born borrow borrowed boss both bother bothered bottle bottom bought bounce bound boundary bow
+        bored boring born borrow boss both bother bothered bottle bottom bought bounce bound boundary bow
         bowl box boy boyfriend brain brake branch brand brave bread break breakfast breaking breast breath breathe
         breathing breeze brick bride bridge brief briefly bright brilliant bring bringing broad broadcast broke
         broken bro brother brought brown brush bubble bucket buddy budget bug build builder building built bullet
         bunch burden bureau burn burned burning burst bury bus bush business busy but butter button buy buyer
         buying by cabin cabinet cable cadence cafe cage cake calculate calculated calculation call called calling
-        calm camera camp campaign campus can cancel canceled cancer candidate candle candy canvas cap capability
-        capable capacity capital captain capture captured car carbon card care career careful carefully careless
+        calm camera camp campaign can cancel canceled cancer candidate candle candy canvas cap capability
+        capable capacity capital captain capture car carbon card care career careful carefully careless
         cargo carpet carry carrying cart case cash casino cast castle casual cat catalog catch catching category
         cattle caught cause caused causing caution cave cease ceiling celebrate celebrated celebration celebrity cell
         cement center central century ceremony certain certainly chain chair chairman challenge challenged challenging
@@ -82,9 +81,9 @@ window.DRAFTROOM_LEXICON = (function () {
         characterize charge charged charging charity charm chart chase chased cheap check checked checking cheek
         cheer cheese chef chemical chest chicken chief child childhood children chill chin chip chocolate choice
         choose choosing chorus chose chosen chronic church cigarette cinema circle circuit circumstance citizen
-        city civil civilian claim claimed claiming class classic classical classroom clean cleaned cleaning clear
+        city civil claim claimed claiming class classic classical classroom clean cleaned cleaning clear
         clearly clerk click client cliff climate climb climbed climbing clinic clip clock close closed closely
-        closer closest closing cloth clothes clothing cloud clout club clue cluster coach coal coast coat code
+        closer closest closing cloth clothes cloud clout club clue cluster coach coal coast coat code
         coffee cognitive coil coin cold collapse collar colleague collect collected collection collective collector
         college colonial color column combat combination combine combined come comedy comfort comfortable coming
         command commander comment commercial commission commit commitment committed committee common commonly
@@ -123,63 +122,63 @@ window.DRAFTROOM_LEXICON = (function () {
         distance distant distinct distinction distinguish distribute distribution district disturb diverse diversity
         divide divided division divorce do doctor doctrine document documentary does dog dollar domain domestic
         dominant dominate dominated donate donation done door double doubt down downtown dozen draft drag drama
-        dramatic dramatically draw drawing drawn dream dress dressed drift drink drinking drip dripping drive
+        dramatic draw drawing drawn dream dress dressed drift drink drinking drip dripping drive
         driven driver driving drop dropped dropping drug drum drunk dry due during dust duty dynamic each eager
         ear early earn earned earning earnings earth ease easily east eastern easy eat eating echo economic
         economics economist economy edge edit edited editing edition editor educate education educational educator
         effect effective effectively efficiency efficient effort egg eight either elaborate elderly elect election
         electric electrical electricity electronic element elementary eliminate elite else elsewhere email embrace
-        emerge emerged emergence emergency emission emotion emotional emphasis emphasize empire employ employee
+        emerge emerged emergence emergency emission emotion emotional emphasis empire employ employee
         employer employment empty enable encounter encourage encouraged encouraging end ended ending endless
         endorse enemy energy enforce enforcement engage engaged engagement engine engineer engineering enhance
         enjoy enjoyed enjoying enormous enough ensure enter entered entering enterprise entertainment enthusiasm
         entire entirely entitle entity entrance entry envelope environment environmental episode equal equally
         equipment equivalent era error escape especially essay essential essentially establish established
-        establishment estate estimate estimated eternal ethics ethnic european evaluate evaluation even evening
-        event eventually ever every everybody everyday everyone everything everywhere evidence evident evil
-        evolution evolve evolved exact exactly exam examination examine examined example exceed excellent except
-        exception excessive exchange excite excited excitement exciting exclude executive exercise exhaust exhibit
-        exhibition exist existed existence existing exit exotic expand expanded expanding expansion expect
-        expectation expected expecting expense expensive experience experienced experiment experimental expert
-        expertise explain explained explaining explanation explode explore explosion expose exposed exposure
-        express expressed expression extend extended extension extensive extent external extra extraordinary
-        extreme extremely eye fabric face faced facing fact factor factory faculty fade fail failed failing failure
-        fair fairly faith fall fallen falling false fame familiar family famous fan fantasy far farm farmer
-        fashion fast faster fat fatal fate father fault favor favorable favorite fear feather feature featured
-        federal fee feed feedback feel feeling fell fellow female fence festival fewer fiber fiction field fifteen
-        fifth fifty fight fighter fighting figure figured file fill filled filling film final finally finance
-        financial find finding fine finger finish finished finishing fire firm firmly first fiscal fish fist fit
-        fitness five fix fixed flag flame flash flat flavor flee flesh flex flexibility flexible flight flip float
-        floor flow flower fluid fly flying focus focused focusing fold folk follow followed following food fool
-        foot football for forbid force forced forces forcing forecast foreign forest forever forget forgive forgot
-        forgotten form formal format formation former formerly formula forth fortune forty forward found foundation
-        founder four fourth frame framework free freedom freely freeze frequency frequent frequently fresh friend
-        friendly friendship from front frontier frustrate frustration fuel full fully fun function functional
-        fundamental fundamentally funding funeral funny fur furniture furthermore future gain galaxy gallery game
-        gang gap garage garden garlic gas gate gather gathered gathering gaze gear gender gene general generally
-        generate generated generation generous genetic genius genre gentle gentleman genuine genuinely gesture get
-        getting ghost giant gift gifted girl girlfriend give given giving glad glance glass glimpse global globe
-        glory glove go goal goat god gold golden golf gone good goodbye goods governance government governor grab
-        grabbed grace grade gradually graduate graduation grain grand grandfather grandmother grant granted grass
-        grateful grave gray great greater greatest greatly green greet grey grief grind grip grocery ground group
-        grow growing grown growth guarantee guard guess guest guide guideline guilt guilty guitar gun guy habit
-        habitat hair half hall hallway hand handed handful handle handled handling handsome hang hanging happen
-        happened happening happy harbor hard hardly harm harmony harsh hat hate have having hazard he head headache
-        headline headquarters health healthy hear heard hearing heart heat heaven heavily heavy heel height held
-        hell hello help helped helpful helping hence her herb here heritage hero hesitate hey hidden hide high
-        higher highest highlight highly highway hill him himself hip hire hired his historian historic historical
-        history hit hold holder holding hole holiday holy home homeless homework honest honestly honey honor hope
-        hopeful hopefully horizon horror horse hospital host hostile hot hotel hour house household housing how
-        however huge human humanity humor hundred hungry hunt hunter hurry hurt husband hypothesis ice idea ideal
-        identification identify identifying identity ie if ignore ignored ignoring ill illegal illness illustrate
-        image imagination imagine immediate immediately immigrant immigration impact implement implementation
-        implication imply import importance important importantly impose impossible impress impression impressive
-        improve improved improvement in incentive incident include included including income incorporate increase
-        increased increases increasing increasingly incredible indeed independence independent index indicate
-        indicated indication individual industrial industry inevitable inevitably infant infection inflation
-        influence influential inform informal information ingredient inherent initial initially initiative injure
-        injury inner innocent innovation innovative input inquiry insect inside insight insist inspire inspired
-        install instance instant instead instinct institutional instruction instructor instrument insurance intact
+        establishment estate estimate estimated eternal ethics ethnic evaluate even evening event eventually ever
+        every everybody everyday everyone everything everywhere evidence evident evil evolution evolve exact
+        exactly exam examination examine examined example exceed excellent except exception excessive exchange
+        excite excited excitement exciting exclude executive exercise exhaust exhibit exhibition exist existed
+        existence existing exit exotic expand expanded expanding expansion expect expectation expected expecting
+        expense expensive experience experienced experiment experimental expert expertise explain explained
+        explaining explanation explode explore explosion expose exposed exposure express expressed expression
+        extend extended extension extensive extent external extra extraordinary extreme eye fabric face faced
+        facing fact factor factory fade fail failed failing failure fair fairly faith fall fallen falling false
+        fame familiar family famous fan fantasy far farm farmer fashion fast faster fat fatal fate father fault
+        favor favorable favorite fear feather feature featured federal fee feed feedback feel feeling fell fellow
+        female fence festival fetch fever few fiber fiction field fifteen fifth fifty fight fighter fighting figure
+        figured file fill filled filling film final finally finance financial find finding fine finger finish
+        finished finishing fire firm firmly first fiscal fish fist fit fitness five fix fixed flag flame flash flat
+        flavor flee flesh flex flexibility flexible flight flip float floor flow flower fluid flush fly flying
+        focus focused focusing fold folk follow followed following food fool foot football for forbid force forced
+        forces forcing forecast foreign forest forever forget forgive forgot forgotten form formal format formation
+        former formerly formula forth fortune forty forward found foundation founder four fourth frame framework
+        free freedom freely freeze frequency frequent frequently fresh friend friendly friendship from front
+        frontier frustrate frustration fuel full fully fun function functional fundamental fundamentally funding
+        funeral funny fur furniture furthermore future gain galaxy gallery game gang gap garage garden garlic
+        gas gate gather gathered gathering gaze gear gender gene general generally generate generated generation
+        generous genetic genius genre gentle gentleman genuine genuinely gesture get getting ghost giant gift
+        gifted girl girlfriend give given giving glad glance glass glimpse global globe glory glove go goal goat
+        god gold golden golf gone good goodbye goods governance government governor grab grabbed grace grade
+        gradually graduate graduation grain grand grandfather grandmother grant granted grass grateful grave gray
+        great greater greatest greatly green greet grey grief grind grip grocery ground group grow growing grown
+        growth guarantee guard guess guest guide guideline guilt guilty guitar gun guy habit habitat hair half hall
+        hallway hand handed handful handle handled handling handsome hang hanging happen happened happening happy
+        harbor hard hardly harm harmony harsh hat hate have having hazard he head headache headline headquarters
+        health healthy hear heard hearing heart heat heaven heavily heavy heel height held hell hello help helped
+        helpful helping hence her herb here heritage hero hesitate hey hidden hide high higher highest highlight
+        highly highway hill him himself hip hire hired his historian historic historical history hit hold holder
+        holding hole holiday holy home homeless homework honest honestly honey honor hope hopeful hopefully
+        horizon horror horse hospital host hostile hot hotel hour house household housing how however huge human
+        humanity humor hundred hungry hunt hunter hurry hurt husband hypothesis ice idea ideal identification
+        identify identifying identity ie if ignore ignored ignoring ill illegal illness illustrate image imagination
+        imagine immediate immediately immigrant immigration impact implement implementation implication imply import
+        importance important importantly impose impossible impress impression impressive improve improved
+        improvement in incentive incident include included including income incorporate increase increased
+        increases increasing increasingly incredible indeed independence independent index indicate indicated
+        indication individual industrial industry inevitable inevitably infant infection inflation influence
+        influential inform informal information ingredient inherent initial initially initiative injure injury
+        inner innocent innovation innovative input inquiry insect inside insight insist inspire inspired install
+        instance instant instead instinct institutional instruction instructor instrument insurance intact
         integrate integration intellectual intelligence intelligent intend intended intense intensity intention
         interaction interest interested interesting internal international internet interpret interpretation
         interrupt interval intervention interview into introduce introduced introduction intro invade invasion
@@ -187,12 +186,12 @@ window.DRAFTROOM_LEXICON = (function () {
         involvement iron island isolate isolated issue it item its itself jacket jail jam jar jaw jazz jeans jet
         job join joined joining joint joke journal journalism journalist journey joy judge judgment juice jump
         jungle junior jury just justice justify keep keeping kept key kick kid kill killed killer killing kind
-        king kingdom kiss kitchen knee knew knife knock know knowledge known lab label labor laboratory lack
-        ladder lady lake lamp land landing landscape lane language lap laptop large largely laser last late lately
-        later latest latter laugh laughter launch launched law lawn lawsuit lawyer lay layer lazy lead leader
-        leadership leading leaf league lean learn learned learning least leather leave leaving lecture left leg
-        legacy legal legend legislation legislative legislator legitimate lemon length lens less lesson let letter
-        level liberal liberty library license lie life lifestyle lift light like likelihood likely limit limitation
+        king kingdom kiss kitchen knee knife knock know knowledge known lab label labor laboratory lack ladder
+        lady lake lamp land landing landscape lane language lap laptop large largely laser last late lately later
+        latest latter laugh laughter launch launched law lawn lawsuit lawyer lay layer lazy lead leader leadership
+        leading leaf league lean learn learned learning least leather leave leaving lecture left leg legacy legal
+        legend legislation legislative legislator legitimate lemon length lens less lesson let letter level
+        liberal liberty library license lie life lifestyle lift light like likelihood likely limit limitation
         limited line link lion lip liquid list listen listened listening literally literary literature little live
         lived lively living load loan local locate located location lock locked log logic logical lonely long
         longer look looked looking loose lose losing loss lost lot lots loud love loved lovely lover low lower
@@ -457,7 +456,8 @@ window.DRAFTROOM_LEXICON = (function () {
         "seocnd": "second",
         "rpevent": "prevent",
         "soemtimes": "sometimes",
-        "unecessary": "unnecessary"
+        "unecessary": "unnecessary",
+        "seperate": "separate"
     };
 
     const ES_TYPOS = {
