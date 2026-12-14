@@ -1,364 +1,595 @@
-/* ============================================================================
-   DRAFT ROOM — WORKSPACE MODE ENGINES (LYRICS, A/V, SCREENPLAY, RANDOM, CODE)
-   ============================================================================ */
-
-const VALID_COMMANDS = ['/verse', '/chorus', '/hook', '/bridge', '/intro', '/outro', '/pre-chorus'];
-
-function countWordSyllables(word) {
-    const clean = word.toLowerCase().replace(/[^a-záéíóúüñ]/g, '');
-    if (!clean) return 0;
-    if (clean.length <= 2) return 1;
-
-    const hasSpanishChars = /[áéíóúüñ]/.test(clean);
-
-    if (hasSpanishChars) {
-        const stripped = clean.replace(/qu(?=[eiéí])/g, 'k').replace(/gu(?=[eiéí])/g, 'g');
-        const groups = stripped.match(/[aeiouáéíóúü]+/g);
-        if (!groups) return 1;
-        let total = 0;
-        for (const g of groups) {
-            const strongs = g.match(/[aeoáéóíú]/g);
-            total += strongs && strongs.length > 1 ? strongs.length : 1;
-        }
-        return Math.max(1, total);
-    } else {
-        let w = clean;
-        w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
-        w = w.replace(/^y/, '');
-        const matches = w.match(/[aeiouy]{1,2}/g);
-        return matches ? Math.max(1, matches.length) : 1;
-    }
+:root {
+    --bg-color: #121214;
+    --desk-color: #1c1c21;
+    --panel-bg: #1a1a1e;
+    --text-color: #e2e8f0;
+    --accent-color: #3b82f6;
+    --border-color: #2a2a32;
+    --font-size: 16px;
+    --font-family: 'JetBrains Mono', monospace;
+    --page-height: 1056px;
+    --page-gap: 28px;
 }
 
-function analyzeLineMetrics(text) {
-    const words = text.trim().split(/\s+/).filter(token => /[a-zA-Z0-9áéíóúüñÁÉÍÓÚÜÑ]/.test(token));
-    const wordCount = words.length;
-    let syllableCount = 0;
-    for (const w of words) {
-        syllableCount += countWordSyllables(w);
-    }
-    return { wordCount, syllableCount };
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
 }
 
-function normalizeLyricsLineBlocks() {
-    const childNodes = Array.from(editor.childNodes);
-    for (const node of childNodes) {
-        if (node.nodeType === Node.TEXT_NODE) {
-            if (node.textContent.length > 0) {
-                const sel = window.getSelection();
-                const isCaretHere = sel.rangeCount && sel.getRangeAt(0).startContainer === node;
-                const offset = isCaretHere ? sel.getRangeAt(0).startOffset : 0;
-
-                const wrapper = document.createElement('div');
-                node.parentNode.insertBefore(wrapper, node);
-                wrapper.appendChild(node);
-
-                if (isCaretHere) {
-                    const r = document.createRange();
-                    r.setStart(node, offset);
-                    r.collapse(true);
-                    sel.removeAllRanges();
-                    sel.addRange(r);
-                }
-            } else {
-                node.remove();
-            }
-        }
-    }
+body {
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    font-family: var(--font-family);
+    font-size: var(--font-size);
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
 }
 
-let isUpdatingLyrics = false;
-
-function updateLyricsTelemetry() {
-    if (currentMode !== 'Lyrics' || isUpdatingLyrics) return;
-    isUpdatingLyrics = true;
-
-    try {
-        normalizeLyricsLineBlocks();
-
-        let barIndex = 0;
-        const rows = editor.querySelectorAll(':scope > div');
-
-        rows.forEach(row => {
-            if (row.querySelector('.section-tag')) {
-                if (row.hasAttribute('data-bar-num')) row.removeAttribute('data-bar-num');
-                if (row.hasAttribute('data-bar-meta')) row.removeAttribute('data-bar-meta');
-                return;
-            }
-
-            const rawText = row.innerText.replace(/[\u200B\u00A0\n\r]/g, '').trim();
-
-            if (rawText.length === 0) {
-                if (row.hasAttribute('data-bar-num')) row.removeAttribute('data-bar-num');
-                if (row.hasAttribute('data-bar-meta')) row.removeAttribute('data-bar-meta');
-                return;
-            }
-
-            barIndex++;
-            const { wordCount, syllableCount } = analyzeLineMetrics(rawText);
-            const barStr = String(barIndex);
-            const metaStr = `(W:${wordCount}, S:${syllableCount})`;
-
-            if (row.getAttribute('data-bar-num') !== barStr) {
-                row.setAttribute('data-bar-num', barStr);
-            }
-            if (row.getAttribute('data-bar-meta') !== metaStr) {
-                row.setAttribute('data-bar-meta', metaStr);
-            }
-        });
-    } finally {
-        isUpdatingLyrics = false;
-    }
+header {
+    background-color: var(--panel-bg);
+    border-bottom: 2px solid var(--border-color);
+    padding: 12px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 10;
 }
 
-// Self-healing live observer: guarantees bar numbers & (W, S) update on every keystroke/Enter
-window.addEventListener('DOMContentLoaded', () => {
-    const ed = document.getElementById('editor');
-    if (ed) {
-        const observer = new MutationObserver(() => {
-            if (currentMode === 'Lyrics' && !isUpdatingLyrics) {
-                updateLyricsTelemetry();
-            }
-        });
-        observer.observe(ed, { childList: true, subtree: true, characterData: true });
-    }
-});
-
-function processSlashCommands() {
-    const selection = window.getSelection();
-    if (!selection.rangeCount) return;
-
-    const lines = editor.innerText.split('\n');
-
-    for (let i = 0; i < lines.length; i++) {
-        let currentLineText = lines[i].trim();
-
-        if (VALID_COMMANDS.includes(currentLineText.toLowerCase())) {
-            const matchedTag = currentLineText.substring(1).toUpperCase();
-            const range = selection.getRangeAt(0);
-            const textNode = range.startContainer;
-            
-            if (textNode.nodeType === Node.TEXT_NODE) {
-                const rawStringValue = textNode.nodeValue;
-                for (let command of VALID_COMMANDS) {
-                    if (rawStringValue.toLowerCase().includes(command)) {
-                        textNode.nodeValue = ''; 
-                        const tagHtml = `<span class="section-tag" contenteditable="false">[${matchedTag}]</span><div><br></div>`;
-                        document.execCommand('insertHTML', false, tagHtml);
-                        updateLyricsTelemetry();
-                        triggerAutosave();
-                        return;
-                    }
-                }
-            }
-        }
-    }
+.brand {
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    letter-spacing: 2px;
+    font-size: 1.2rem;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    gap: 10px;
 }
 
-function handleScreenplayFormatting() {
-    const selection = window.getSelection();
-    if (!selection.rangeCount) return;
+.brand::before {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    background-color: #ff3e3e;
+    border-radius: 2px;
+}
 
-    let containerElement = selection.getRangeAt(0).startContainer;
-    while (containerElement.nodeType !== Node.ELEMENT_NODE) {
-        containerElement = containerElement.parentNode;
+.mode-status-indicator {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    color: #71717a;
+    text-transform: uppercase;
+    background: var(--bg-color);
+    padding: 6px 14px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color);
+}
+
+.actions {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.control-btn {
+    background-color: var(--bg-color);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    padding: 8px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.2s;
+}
+
+.control-btn:hover {
+    background-color: var(--border-color);
+}
+
+.workspace {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+}
+
+.settings-sidebar {
+    width: 290px;
+    background-color: var(--panel-bg);
+    border-right: 2px solid var(--border-color);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    overflow-y: auto;
+    transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.settings-sidebar.collapsed {
+    margin-left: -290px;
+}
+
+.setting-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.setting-group label {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #71717a;
+    font-weight: 700;
+    font-family: 'Space Grotesk', sans-serif;
+}
+
+.setting-group select {
+    width: 100%;
+    background-color: var(--bg-color);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    padding: 8px;
+    border-radius: 4px;
+    outline: none;
+    font-family: inherit;
+}
+
+.color-picker-wrapper {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+}
+
+.color-picker-wrapper input[type="color"] {
+    -webkit-appearance: none;
+    border: none;
+    width: 100%;
+    height: 38px;
+    border-radius: 4px;
+    cursor: pointer;
+    background: transparent;
+}
+
+.color-picker-wrapper input[type="color"]::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+.color-picker-wrapper input[type="color"]::-webkit-color-swatch {
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+}
+
+.zoom-controls {
+    display: flex;
+    gap: 8px;
+}
+
+.zoom-controls button {
+    flex: 1;
+    padding: 8px;
+    background-color: var(--bg-color);
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    cursor: pointer;
+    border-radius: 4px;
+    font-family: inherit;
+}
+
+.drafts-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 320px;
+    height: 100%;
+    background-color: var(--panel-bg);
+    border-right: 2px solid var(--border-color);
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(-100%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    padding: 20px;
+}
+
+.drafts-panel.open {
+    transform: translateX(0);
+}
+
+.drafts-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 1.1rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 10px;
+}
+
+.drafts-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.draft-item {
+    background-color: var(--bg-color);
+    border: 1px solid var(--border-color);
+    padding: 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: border-color 0.2s;
+}
+
+.draft-item:hover {
+    border-color: var(--accent-color);
+}
+
+.draft-item-title {
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.draft-item-meta {
+    font-size: 0.75rem;
+    color: #71717a;
+    display: flex;
+    justify-content: space-between;
+}
+
+.draft-delete-btn {
+    background: transparent;
+    border: none;
+    color: #ef4444;
+    cursor: pointer;
+    font-size: 0.8rem;
+}
+
+.editor-container {
+    flex: 1;
+    overflow-y: auto;
+    padding: 36px 40px 260px 40px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    background-color: var(--desk-color);
+    position: relative;
+    transition: background-color 0.3s ease;
+}
+
+.editor-paper {
+    width: 100%;
+    max-width: 850px;
+    min-height: var(--page-height);
+    position: relative;
+    outline: none;
+    padding: 56px 64px 120px 64px;
+    line-height: 1.5;
+    background-color: var(--bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    background-image: repeating-linear-gradient(
+        to bottom,
+        var(--bg-color) 0px,
+        var(--bg-color) calc(var(--page-height) - 2px),
+        var(--border-color) calc(var(--page-height) - 2px),
+        var(--border-color) var(--page-height),
+        var(--desk-color) var(--page-height),
+        var(--desk-color) calc(var(--page-height) + var(--page-gap) - 1px),
+        var(--border-color) calc(var(--page-height) + var(--page-gap) - 1px),
+        var(--border-color) calc(var(--page-height) + var(--page-gap))
+    );
+    background-size: 100% calc(var(--page-height) + var(--page-gap));
+}
+
+.page-indicator-pill {
+    position: fixed;
+    bottom: 18px;
+    right: 28px;
+    background-color: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    color: #71717a;
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 1px;
+    padding: 6px 12px;
+    border-radius: 4px;
+    z-index: 20;
+    pointer-events: none;
+}
+
+.editor-paper.mode-lyrics, .editor-paper.mode-random, .editor-paper.mode-code {
+    white-space: pre-wrap;
+}
+
+.editor-paper.mode-lyrics {
+    padding-left: 84px;
+}
+
+.editor-paper.mode-lyrics > div {
+    position: relative;
+    min-height: 1.5em;
+}
+
+.editor-paper.mode-lyrics > div[data-bar-num]::before {
+    content: attr(data-bar-num);
+    position: absolute;
+    left: -52px;
+    width: 36px;
+    text-align: right;
+    color: #52525b;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78em;
+    user-select: none;
+    pointer-events: none;
+}
+
+.editor-paper.mode-lyrics > div[data-bar-meta]::after {
+    content: " " attr(data-bar-meta);
+    color: #3f3f46;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68em;
+    vertical-align: super;
+    line-height: 0;
+    margin-left: 6px;
+    letter-spacing: 0.3px;
+    user-select: none;
+    pointer-events: none;
+}
+
+.spell-error {
+    text-decoration-line: underline;
+    text-decoration-style: wavy;
+    text-decoration-color: #ef4444;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    border-radius: 2px;
+    transition: background-color 0.12s ease;
+}
+
+.spell-error.active-inspect {
+    background-color: rgba(239, 68, 68, 0.22);
+}
+
+.spellcheck-popup {
+    position: fixed;
+    background-color: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+    padding: 8px 0;
+    display: none;
+    z-index: 1100;
+    min-width: 195px;
+    font-family: 'Inter', sans-serif;
+    user-select: none;
+}
+
+.spell-popup-header {
+    padding: 6px 16px 4px 16px;
+    font-size: 0.82rem;
+    font-style: italic;
+    color: #8b949e;
+    pointer-events: none;
+}
+
+.spell-popup-suggestion {
+    padding: 8px 16px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #ffffff;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.spell-popup-suggestion:hover {
+    background-color: var(--border-color);
+}
+
+.spell-popup-divider {
+    height: 1px;
+    background-color: var(--border-color);
+    margin: 6px 0;
+}
+
+.spell-popup-ignore {
+    padding: 8px 16px;
+    font-size: 0.88rem;
+    font-weight: 400;
+    color: var(--text-color);
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.spell-popup-ignore:hover {
+    background-color: var(--border-color);
+}
+
+.editor-paper.mode-code {
+    font-family: 'JetBrains Mono', monospace !important;
+}
+
+.code-keyword { color: #ff7b72; font-weight: bold; }
+.code-string { color: #a5d6ff; }
+.code-number { color: #79c0ff; }
+.code-function { color: #d2a8ff; }
+.code-comment { color: #8b949e; font-style: italic; }
+.code-bracket { color: #ffa657; }
+
+.av-container {
+    display: none;
+    width: 100%;
+    max-width: 950px;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.av-row {
+    display: flex;
+    border: 1px solid var(--border-color);
+    background: var(--bg-color);
+    border-radius: 6px;
+}
+
+.av-cell {
+    flex: 1;
+    padding: 15px;
+    min-height: 100px;
+    outline: none;
+    border-right: 1px solid var(--border-color);
+    line-height: 1.5;
+}
+
+.av-cell:last-child {
+    border-right: none;
+}
+
+.av-header-row {
+    display: flex;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    font-weight: bold;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    border-radius: 6px 6px 0 0;
+    font-family: 'Space Grotesk', sans-serif;
+}
+
+.av-header-cell {
+    flex: 1;
+    padding: 10px 15px;
+    color: #a1a1aa;
+}
+
+.add-row-btn {
+    align-self: flex-start;
+    margin-top: 10px;
+    font-family: 'Space Grotesk', sans-serif;
+}
+
+.editor-paper.mode-screenplay {
+    font-family: 'Courier Prime', monospace !important;
+    max-width: 750px;
+    padding: 60px 80px;
+}
+
+.custom-context-menu {
+    position: absolute;
+    background: var(--panel-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    padding: 6px 0;
+    display: none;
+    z-index: 1000;
+    width: 180px;
+}
+
+.menu-item {
+    padding: 8px 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.9rem;
+    font-family: 'Inter', sans-serif;
+    color: var(--text-color);
+}
+
+.menu-item:hover {
+    background-color: var(--border-color);
+}
+
+.color-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.2);
+}
+
+.section-tag {
+    display: block;
+    font-weight: bold;
+    color: #ff3e3e;
+    text-transform: uppercase;
+    margin-top: 16px;
+    margin-bottom: 4px;
+    letter-spacing: 1px;
+    font-family: 'Inter', sans-serif;
+}
+
+@media print {
+    body, .editor-container, .workspace {
+        background: white !important;
+        color: black !important;
+        overflow: visible !important;
+        height: auto !important;
     }
-
-    const currentMargin = containerElement.style.marginLeft;
-
-    if (currentMargin === '' || currentMargin === '0px') {
-        containerElement.style.marginLeft = '40%';
-        containerElement.style.marginRight = '10%';
-        containerElement.style.textTransform = 'uppercase';
-    } else if (currentMargin === '40%') {
-        containerElement.style.marginLeft = '20%';
-        containerElement.style.marginRight = '20%';
-        containerElement.style.textTransform = 'none';
-    } else if (currentMargin === '20%') {
-        containerElement.style.marginLeft = '0px';
-        containerElement.style.marginRight = '0px';
-        containerElement.style.textTransform = 'uppercase';
+    header, .settings-sidebar, .drafts-panel, .custom-context-menu, .spellcheck-popup, .add-row-btn, .control-btn, .page-indicator-pill {
+        display: none !important;
     }
-    triggerAutosave();
-}
-
-function addAVRow() {
-    const newRow = document.createElement('div');
-    newRow.className = 'av-row';
-    newRow.innerHTML = `
-        <div class="av-cell" contenteditable="true" spellcheck="false"></div>
-        <div class="av-cell" contenteditable="true" spellcheck="false"></div>
-    `;
-    avRowsWrapper.appendChild(newRow);
-    triggerAutosave();
-}
-
-function processSyntaxHighlighting() {
-    isColoringCode = true;
-    const currentSelection = window.getSelection();
-    if (!currentSelection.rangeCount) { isColoringCode = false; return; }
-
-    const savedCaretOffset = getCaretCharacterOffsetWithin(editor);
-    let rawCodeString = editor.innerText;
-
-    rawCodeString = rawCodeString.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-    const keywordRegex = /\b(const|let|var|function|return|class|extends|if|else|for|while|switch|case|break|import|export|from|new|this|async|await)\b/g;
-    const stringRegex = /(["'`])(.*?)\1/g;
-    const numberRegex = /\b(\d+)\b/g;
-    const functionRegex = /\b([a-zA-Z_]\w*)(?=\()/g;
-    const commentRegex = /(\/\/.*)/g;
-    const bracketRegex = /([{}()\[\]])/g;
-
-    let compiledHtml = rawCodeString
-        .replace(bracketRegex, '<span class="code-bracket">$1</span>')
-        .replace(keywordRegex, '<span class="code-keyword">$1</span>')
-        .replace(numberRegex, '<span class="code-number">$1</span>')
-        .replace(functionRegex, '<span class="code-function">$1</span>')
-        .replace(stringRegex, '<span class="code-string">$1$2$1</span>')
-        .replace(commentRegex, '<span class="code-comment">$1</span>');
-
-    editor.innerHTML = compiledHtml;
-
-    setCaretPositionWithin(editor, savedCaretOffset);
-    isColoringCode = false;
-}
-
-function getCaretCharacterOffsetWithin(element) {
-    let caretOffset = 0;
-    const doc = element.ownerDocument || element.document;
-    const win = doc.defaultView || doc.parentWindow;
-    const sel = win.getSelection();
-    if (sel.rangeCount > 0) {
-        const range = sel.getRangeAt(0);
-        const preCaretRange = range.cloneRange();
-        preCaretRange.selectNodeContents(element);
-        preCaretRange.setEnd(range.endContainer, range.endOffset);
-        caretOffset = preCaretRange.toString().length;
+    .editor-container {
+        padding: 0 !important;
+        background: white !important;
     }
-    return caretOffset;
-}
-
-function setCaretPositionWithin(element, offset) {
-    let charIndex = 0;
-    const range = document.createRange();
-    range.setStart(element, 0);
-    range.collapse(true);
-    
-    const nodeQueue = [element];
-    let currentNode;
-    let found = false;
-
-    while (nodeQueue.length > 0 && !found) {
-        currentNode = nodeQueue.shift();
-        if (currentNode.nodeType === 3) {
-            const nextCharIndex = charIndex + currentNode.length;
-            if (offset >= charIndex && offset <= nextCharIndex) {
-                range.setStart(currentNode, offset - charIndex);
-                range.collapse(true);
-                found = true;
-            }
-            charIndex = nextCharIndex;
-        } else {
-            let i = currentNode.childNodes.length;
-            while (i--) {
-                nodeQueue.unshift(currentNode.childNodes[i]);
-            }
-        }
+    .editor-paper {
+        box-shadow: none !important;
+        border: none !important;
+        background: white !important;
+        background-image: none !important;
+        padding: 0 !important;
+        max-width: 100% !important;
+        min-height: auto !important;
     }
-
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-}
-
-function triggerNewDraftFlow() {
-    const rawChoice = prompt("Select dynamic blueprint layout structure type:\n1 = Lyrics\n2 = A/V\n3 = Screenplay\n4 = Random\n5 = Code", "1");
-    if (rawChoice === null) return;
-
-    let targetMode = "Lyrics";
-    if (rawChoice === "2") targetMode = "A/V";
-    else if (rawChoice === "3") targetMode = "Screenplay";
-    else if (rawChoice === "4") targetMode = "Random";
-    else if (rawChoice === "5") targetMode = "Code";
-
-    activeDraftId = null; 
-    currentMode = targetMode;
-    draftIntentionalWords = {};
-
-    executeCanvasResetLayout(targetMode);
-}
-
-function executeCanvasResetLayout(selectedMode) {
-    editor.className = 'editor-paper';
-    editor.style.display = 'block';
-    editor.style.minHeight = '1056px';
-    avContainer.style.display = 'none';
-
-    const storedTheme = JSON.parse(localStorage.getItem(STORAGE_KEYS.Theme) || '{}');
-    document.documentElement.style.setProperty('--bg-color', storedTheme.bg || '#121214');
-    document.documentElement.style.setProperty('--text-color', storedTheme.text || '#e2e8f0');
-
-    if (selectedMode === 'Lyrics') {
-        editor.classList.add('mode-lyrics');
-        editor.innerHTML = '<div><br></div>';
-        updateLyricsTelemetry();
-    } else if (selectedMode === 'A/V') {
-        editor.style.display = 'none';
-        avContainer.style.display = 'flex';
-        avRowsWrapper.innerHTML = '';
-        addAVRow();
-    } else if (selectedMode === 'Screenplay') {
-        editor.classList.add('mode-screenplay');
-        editor.innerHTML = '<div>INT. SCENE HEADLINE - DAY</div><div></div>';
-    } else if (selectedMode === 'Random') {
-        editor.classList.add('mode-random');
-        editor.innerHTML = '<div></div>';
-    } else if (selectedMode === 'Code') {
-        editor.classList.add('mode-code');
-        editor.innerHTML = '<div></div>';
+    .spell-error {
+        text-decoration: none !important;
+        background: transparent !important;
     }
-
-    editorContainer.scrollTop = 0;
-    updateHeaderModeIndicator();
-    syncPaginationMetrics();
-    saveContent(selectedMode);
-}
-
-function switchMode(selectedMode) {
-    saveContent(currentMode);
-    currentMode = selectedMode;
-    activeDraftId = null;
-    draftIntentionalWords = {};
-
-    editor.className = 'editor-paper';
-    editor.style.display = 'block';
-    editor.style.minHeight = '1056px';
-    avContainer.style.display = 'none';
-
-    const storedTheme = JSON.parse(localStorage.getItem(STORAGE_KEYS.Theme) || '{}');
-    document.documentElement.style.setProperty('--bg-color', storedTheme.bg || '#121214');
-    document.documentElement.style.setProperty('--text-color', storedTheme.text || '#e2e8f0');
-
-    if (selectedMode === 'Lyrics') {
-        editor.classList.add('mode-lyrics');
-        loadContent('Lyrics');
-        updateLyricsTelemetry();
-    } else if (selectedMode === 'A/V') {
-        editor.style.display = 'none';
-        avContainer.style.display = 'flex';
-        loadContent('A/V');
-    } else if (selectedMode === 'Screenplay') {
-        editor.classList.add('mode-screenplay');
-        loadContent('Screenplay');
-    } else if (selectedMode === 'Random') {
-        editor.classList.add('mode-random');
-        loadContent('Random');
-    } else if (selectedMode === 'Code') {
-        editor.classList.add('mode-code');
-        loadContent('Code');
-        processSyntaxHighlighting();
+    .editor-paper.mode-lyrics > div[data-bar-num]::before,
+    .editor-paper.mode-lyrics > div[data-bar-meta]::after {
+        display: none !important;
     }
-    updateHeaderModeIndicator();
-    syncPaginationMetrics();
+    .editor-paper.mode-screenplay {
+        color: #111111 !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+    }
+    .av-row {
+        page-break-inside: avoid;
+        border: 1px solid #000000 !important;
+        background: white !important;
+    }
+    .av-cell {
+        border-right: 1px solid #000000 !important;
+        color: black !important;
+    }
+    .av-header-row {
+        background: #eeeeee !important;
+    }
+    .av-header-cell {
+        color: black !important;
+    }
 }
