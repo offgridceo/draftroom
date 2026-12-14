@@ -84,7 +84,7 @@ function updateLyricsTelemetry() {
             return;
         }
 
-        const rawText = row.innerText.replace(/\u200B/g, '').trim();
+        const rawText = row.innerText.replace(/[\u200B\u00A0\n\r]/g, '').trim();
 
         if (rawText.length === 0) {
             row.removeAttribute('data-bar-num');
