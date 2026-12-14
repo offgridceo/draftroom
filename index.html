@@ -430,10 +430,10 @@
             display: block;
         }
 
-        /* Lyrics Mode Bar Numbers + Word/Syllable Telemetry */
+        /* Lyrics Mode Bar Numbers + Muted Charcoal (W:..., S:...) */
         .editor-paper.mode-lyrics {
             padding-left: 92px;
-            padding-right: 112px;
+            padding-right: 118px;
         }
 
         .editor-paper.mode-lyrics > div {
@@ -457,11 +457,11 @@
         .editor-paper.mode-lyrics > div[data-bar-meta]::after {
             content: attr(data-bar-meta);
             position: absolute;
-            right: -96px;
-            top: 0.25em;
+            right: -102px;
+            top: 0.22em;
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.68rem;
-            color: #71717a;
+            font-size: 0.7rem;
+            color: #52525b;
             user-select: none;
             pointer-events: none;
             white-space: nowrap;
@@ -565,53 +565,10 @@
             color: #ffffff;
         }
 
-        /* Lyrics-Only Right Side Icon Rail & Drawer */
-        .lyrics-right-rail {
+        /* Lyrics-Only Right Side Panel (Song Map + BPM Metronome + Scratchpad) */
+        .lyrics-side-panel {
             display: none;
-            width: 44px;
-            background-color: var(--panel-bg);
-            border-left: 1px solid var(--border-color);
-            flex-direction: column;
-            align-items: center;
-            padding-top: 14px;
-            gap: 8px;
-            z-index: 16;
-            flex-shrink: 0;
-        }
-
-        .lyrics-right-rail.visible {
-            display: flex;
-        }
-
-        .lyrics-rail-btn {
-            width: 32px;
-            height: 32px;
-            border-radius: 6px;
-            border: 1px solid transparent;
-            background: transparent;
-            color: #a1a1aa;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .lyrics-rail-btn:hover {
-            background-color: #27272d;
-            color: #ffffff;
-            border-color: #3f3f46;
-        }
-
-        .lyrics-rail-btn.active {
-            background-color: rgba(239, 68, 68, 0.14);
-            color: var(--section-red);
-            border-color: rgba(239, 68, 68, 0.45);
-        }
-
-        .lyrics-side-drawer {
-            display: none;
-            width: 270px;
+            width: 260px;
             background-color: var(--panel-bg);
             border-left: 1px solid var(--border-color);
             flex-direction: column;
@@ -622,30 +579,22 @@
             overflow-y: auto;
         }
 
-        .lyrics-side-drawer.open {
+        .lyrics-side-panel.visible {
             display: flex;
         }
 
-        .lyrics-drawer-header {
+        .lyrics-panel-block {
             display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-bottom: 1px solid var(--border-color);
-            padding-bottom: 10px;
-        }
-
-        .lyrics-drawer-title {
-            font-size: 0.72rem;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: #f4f4f5;
+            flex-direction: column;
+            gap: 8px;
         }
 
         .lyrics-map-list {
             display: flex;
             flex-direction: column;
-            gap: 5px;
+            gap: 4px;
+            max-height: 200px;
+            overflow-y: auto;
         }
 
         .lyrics-map-item {
@@ -653,12 +602,12 @@
             display: flex;
             align-items: center;
             gap: 8px;
-            padding: 7px 10px;
+            padding: 6px 9px;
             border-radius: 6px;
             background-color: #121214;
             border: 1px solid #27272d;
             color: #e4e4e7;
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             font-family: 'JetBrains Mono', monospace;
             text-align: left;
             cursor: pointer;
@@ -682,23 +631,23 @@
         }
 
         .lyrics-empty-hint {
-            font-size: 0.75rem;
+            font-size: 0.74rem;
             color: #71717a;
             line-height: 1.45;
             background-color: #121214;
             border: 1px dashed #2a2a32;
             border-radius: 6px;
-            padding: 10px;
+            padding: 9px;
         }
 
         .lyrics-bpm-card {
             display: flex;
             flex-direction: column;
-            gap: 10px;
+            gap: 8px;
             background-color: #121214;
             border: 1px solid #2a2a32;
-            border-radius: 8px;
-            padding: 11px;
+            border-radius: 6px;
+            padding: 10px;
         }
 
         .lyrics-bpm-top {
@@ -723,7 +672,7 @@
             border-radius: 6px;
             padding: 5px 8px;
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.85rem;
+            font-size: 0.84rem;
             font-weight: 600;
             outline: none;
             user-select: text;
@@ -786,15 +735,15 @@
 
         .lyrics-scratchpad-textarea {
             width: 100%;
-            min-height: 210px;
+            min-height: 180px;
             resize: vertical;
             background-color: #121214;
             color: #e4e4e7;
             border: 1px solid #3f3f46;
             border-radius: 6px;
-            padding: 9px 10px;
+            padding: 8px 9px;
             font-size: 0.78rem;
-            line-height: 1.5;
+            line-height: 1.45;
             font-family: 'Inter', sans-serif;
             outline: none;
             user-select: text;
@@ -814,7 +763,7 @@
             padding: 16px;
             gap: 12px;
             transition: margin-right 0.2s ease, opacity 0.2s ease;
-            z-index: 15;
+            z-index: 16;
             flex-shrink: 0;
             overflow-y: auto;
         }
@@ -1058,7 +1007,7 @@
         .code-bracket { color: #94a3b8; }
 
         @media print {
-            header, .left-drawer, .right-drawer, .lyrics-right-rail, .lyrics-side-drawer,
+            header, .left-drawer, .right-drawer, .lyrics-side-panel,
             .word-counter-pill, .av-add-row-btn, .spellcheck-popup, .rich-context-popup {
                 display: none !important;
             }
@@ -1108,10 +1057,8 @@
         </div>
 
         <div class="header-right">
-            <button class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)">↶</button>
-            <button class="icon-btn" id="redoBtn" title="Redo (Ctrl+Y)">↷</button>
-            <button class="icon-btn" id="exportTxtBtn" title="Export TXT">TXT</button>
-            <button class="icon-btn" id="exportPdfBtn" title="Export PDF">PDF</button>
+            <button class="header-btn" id="exportTxtBtn" title="Export TXT">Export TXT</button>
+            <button class="header-btn" id="exportPdfBtn" title="Export PDF">Export PDF</button>
         </div>
     </header>
 
@@ -1167,7 +1114,7 @@
                 id="editor"
                 contenteditable="true"
                 spellcheck="false"
-                data-placeholder="Start writing... Type /verse, /hook, /chorus, /bridge, /intro, or /outro to mark sections."
+                data-placeholder="Start writing..."
             ></div>
 
             <div class="av-container" id="avContainer">
@@ -1185,20 +1132,15 @@
             </div>
         </main>
 
-        <!-- Lyrics-Only Side Drawer (Song Map + BPM Metronome + Rhyme Scratchpad) -->
-        <aside class="lyrics-side-drawer" id="lyricsSideDrawer">
-            <div id="lyricsSongMapSection" style="display:flex; flex-direction:column; gap:10px;">
-                <div class="lyrics-drawer-header">
-                    <span class="lyrics-drawer-title">Song Map</span>
-                </div>
+        <!-- Lyrics-Only Right Panel (Song Map + BPM Metronome & Scratchpad) -->
+        <aside class="lyrics-side-panel visible" id="lyricsSidePanel">
+            <div class="lyrics-panel-block">
+                <span class="drawer-label">Song Map</span>
                 <div class="lyrics-map-list" id="lyricsSongMapList"></div>
             </div>
 
-            <div id="lyricsScratchpadSection" style="display:flex; flex-direction:column; gap:10px;">
-                <div class="lyrics-drawer-header">
-                    <span class="lyrics-drawer-title">BPM & Scratchpad</span>
-                </div>
-
+            <div class="lyrics-panel-block">
+                <span class="drawer-label">BPM & Scratchpad</span>
                 <div class="lyrics-bpm-card">
                     <div class="lyrics-bpm-top">
                         <div class="lyrics-bpm-field">
@@ -1224,43 +1166,10 @@
                 <textarea
                     class="lyrics-scratchpad-textarea"
                     id="lyricsScratchpadTextarea"
-                    placeholder="End rhymes, slant rhymes, punchlines, or setups to save for later..."
+                    placeholder="End rhymes, slant rhymes, punchlines, or setups..."
                 ></textarea>
             </div>
         </aside>
-
-        <!-- Lyrics-Only Right Icon Rail -->
-        <nav class="lyrics-right-rail" id="lyricsRightRail" aria-label="Lyrics Tools">
-            <button
-                type="button"
-                class="lyrics-rail-btn"
-                id="lyricsSongMapBtn"
-                title="Song Map"
-                aria-label="Song Map"
-            >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="8" y1="6" x2="21" y2="6"></line>
-                    <line x1="8" y1="12" x2="21" y2="12"></line>
-                    <line x1="8" y1="18" x2="21" y2="18"></line>
-                    <circle cx="4" cy="6" r="1.5"></circle>
-                    <circle cx="4" cy="12" r="1.5"></circle>
-                    <circle cx="4" cy="18" r="1.5"></circle>
-                </svg>
-            </button>
-
-            <button
-                type="button"
-                class="lyrics-rail-btn"
-                id="lyricsScratchpadBtn"
-                title="BPM Metronome & Rhyme Scratchpad"
-                aria-label="BPM Metronome & Rhyme Scratchpad"
-            >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 3l6 17H6L12 3z"></path>
-                    <line x1="12" y1="14" x2="17" y2="7"></line>
-                </svg>
-            </button>
-        </nav>
 
         <!-- Right Drawer: Saved Drafts -->
         <aside class="right-drawer closed" id="rightDrawer">
@@ -1330,12 +1239,7 @@
         const bookNotesTextarea = document.getElementById('bookNotesTextarea');
         const bookNotesChapterTag = document.getElementById('bookNotesChapterTag');
 
-        const lyricsRightRail = document.getElementById('lyricsRightRail');
-        const lyricsSideDrawer = document.getElementById('lyricsSideDrawer');
-        const lyricsSongMapBtn = document.getElementById('lyricsSongMapBtn');
-        const lyricsScratchpadBtn = document.getElementById('lyricsScratchpadBtn');
-        const lyricsSongMapSection = document.getElementById('lyricsSongMapSection');
-        const lyricsScratchpadSection = document.getElementById('lyricsScratchpadSection');
+        const lyricsSidePanel = document.getElementById('lyricsSidePanel');
         const lyricsBpmInput = document.getElementById('lyricsBpmInput');
         const lyricsMetronomeToggleBtn = document.getElementById('lyricsMetronomeToggleBtn');
         const lyricsScratchpadTextarea = document.getElementById('lyricsScratchpadTextarea');
@@ -1363,46 +1267,28 @@
         }
 
         function syncLyricsModeUI() {
-            if (!lyricsRightRail || !lyricsSideDrawer) return;
+            if (!lyricsSidePanel) return;
             if (currentMode === 'Lyrics') {
-                lyricsRightRail.classList.add('visible');
+                lyricsSidePanel.classList.add('visible');
                 if (typeof syncLyricsScratchpadUI === 'function') {
                     syncLyricsScratchpadUI();
                 }
-                if (activeLyricsDrawerTab === 'songmap') {
-                    lyricsSideDrawer.classList.add('open');
-                    lyricsSongMapSection.style.display = 'flex';
-                    lyricsScratchpadSection.style.display = 'none';
-                    lyricsSongMapBtn.classList.add('active');
-                    lyricsScratchpadBtn.classList.remove('active');
-                    if (typeof renderLyricsSongMap === 'function') renderLyricsSongMap();
-                } else if (activeLyricsDrawerTab === 'scratchpad') {
-                    lyricsSideDrawer.classList.add('open');
-                    lyricsSongMapSection.style.display = 'none';
-                    lyricsScratchpadSection.style.display = 'flex';
-                    lyricsScratchpadBtn.classList.add('active');
-                    lyricsSongMapBtn.classList.remove('active');
-                } else {
-                    lyricsSideDrawer.classList.remove('open');
-                    lyricsSongMapBtn.classList.remove('active');
-                    lyricsScratchpadBtn.classList.remove('active');
+                if (typeof renderLyricsSongMap === 'function') {
+                    renderLyricsSongMap();
                 }
             } else {
-                lyricsRightRail.classList.remove('visible');
-                lyricsSideDrawer.classList.remove('open');
-                lyricsSongMapBtn.classList.remove('active');
-                lyricsScratchpadBtn.classList.remove('active');
+                lyricsSidePanel.classList.remove('visible');
             }
         }
 
-        function toggleLyricsDrawerTab(tabName) {
-            if (currentMode !== 'Lyrics') return;
-            if (activeLyricsDrawerTab === tabName) {
-                activeLyricsDrawerTab = null;
-            } else {
-                activeLyricsDrawerTab = tabName;
+        function ensureTypographySelectionValid() {
+            const select = document.getElementById('fontFamilySelect');
+            if (!select) return;
+            const matched = Array.from(select.options).some(opt => opt.value === select.value);
+            if (!matched && select.options.length > 0) {
+                select.selectedIndex = 0;
+                updateFontFamily(select.value);
             }
-            syncLyricsModeUI();
         }
 
         function stripSpellcheckMarkup(html) {
@@ -1484,7 +1370,7 @@
                     syncLyricsScratchpadUI();
                     renumberVerseHeaders();
                     updateLyricsTelemetry();
-                    if (activeLyricsDrawerTab === 'songmap' && typeof renderLyricsSongMap === 'function') {
+                    if (typeof renderLyricsSongMap === 'function') {
                         renderLyricsSongMap();
                     }
                 }
@@ -1582,8 +1468,6 @@
         document.getElementById('exportBackupBtn').addEventListener('click', exportJSONBackup);
         document.getElementById('importBackupBtn').addEventListener('click', triggerImportJSONBackup);
         document.getElementById('jsonBackupFileInput').addEventListener('change', handleJSONBackupImport);
-        document.getElementById('undoBtn').addEventListener('click', performUndo);
-        document.getElementById('redoBtn').addEventListener('click', performRedo);
         document.getElementById('exportTxtBtn').addEventListener('click', exportTXT);
         document.getElementById('exportPdfBtn').addEventListener('click', exportPDF);
         document.getElementById('decreaseFontBtn').addEventListener('click', () => updateFontSize(-2));
@@ -1594,8 +1478,6 @@
         addChapterBtn.addEventListener('click', addBookChapter);
         bookNotesTextarea.addEventListener('input', handleBookNotesInput);
 
-        lyricsSongMapBtn.addEventListener('click', () => toggleLyricsDrawerTab('songmap'));
-        lyricsScratchpadBtn.addEventListener('click', () => toggleLyricsDrawerTab('scratchpad'));
         lyricsBpmInput.addEventListener('input', (e) => handleLyricsBpmChange(e.target.value));
         lyricsBpmInput.addEventListener('change', (e) => handleLyricsBpmChange(e.target.value));
         lyricsMetronomeToggleBtn.addEventListener('click', toggleMetronome);
@@ -1607,7 +1489,7 @@
             if (currentMode === 'Lyrics') {
                 processSlashCommands();
                 updateLyricsTelemetry();
-                if (activeLyricsDrawerTab === 'songmap' && typeof renderLyricsSongMap === 'function') {
+                if (typeof renderLyricsSongMap === 'function') {
                     renderLyricsSongMap();
                 }
             } else if (currentMode === 'Book') {
@@ -1694,6 +1576,7 @@
 
         window.addEventListener('DOMContentLoaded', () => {
             loadFontSetting();
+            ensureTypographySelectionValid();
             loadSavedFontSize();
             switchMode('Lyrics');
             runNativeSpellcheck(editor);
