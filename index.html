@@ -1,417 +1,2125 @@
-/* ==========================================================================
-   LOCALSTORAGE PERSISTENCE, JSON BACKUP/RESTORE & EXPORT ENGINE
-   ========================================================================== */
-
-function updateFontFamily(fontVal) {
-    document.documentElement.style.setProperty('--font-family', fontVal);
-    localStorage.setItem('draftroom_font', fontVal);
-}
-
-function loadFontSetting() {
-    const savedFont = localStorage.getItem('draftroom_font');
-    if (savedFont) {
-        document.documentElement.style.setProperty('--font-family', savedFont);
-        const select = document.getElementById('fontFamilySelect');
-        if (select) select.value = savedFont;
-    }
-}
-
-function triggerAutosave() {
-    clearTimeout(autosaveTimeout);
-    autosaveTimeout = setTimeout(() => {
-        if (currentMode === 'Book') {
-            syncCurrentChapterToState();
-            const payload = JSON.stringify({
-                chapters: bookChapters,
-                activeChapterId: activeChapterId
-            });
-            localStorage.setItem('draftroom_autosave_Book', payload);
-        } else {
-            const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
-            const cleanHtml = stripSpellcheckMarkup(rawHtml);
-            localStorage.setItem('draftroom_autosave_' + currentMode, cleanHtml);
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DRAFT ROOM</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@300;400;500;700&family=Inter:wght@300;400;600;700&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #121214;
+            --desk-color: #1c1c21;
+            --panel-bg: #1a1a1e;
+            --text-color: #e2e8f0;
+            --accent-color: #3b82f6;
+            --border-color: #2a2a32;
+            --font-size: 16px;
+            --font-family: 'JetBrains Mono', monospace;
+            --page-height: 1056px;
+            --page-gap: 28px;
         }
-        if (activeDraftId) updateExistingDraft(activeDraftId);
-    }, 800);
-}
-
-function loadContent(mode) {
-    if (mode === 'Random') mode = 'Blank';
-    const saved = localStorage.getItem('draftroom_autosave_' + mode);
-
-    if (mode === 'Book') {
-        if (saved) {
-            try {
-                const parsed = JSON.parse(saved);
-                if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
-                    bookChapters = parsed.chapters;
-                    activeChapterId = parsed.activeChapterId || bookChapters[0].id;
-                    const activeChap = bookChapters.find(c => c.id === activeChapterId) || bookChapters[0];
-                    editor.innerHTML = activeChap.content || '';
-                    return;
-                }
-            } catch (_) {}
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            scrollbar-width: thin;
+            scrollbar-color: #2f2f38 transparent;
         }
-        bookChapters = [];
-        activeChapterId = null;
-        ensureBookChaptersInitialized();
-        editor.innerHTML = '';
-        return;
-    }
-
-    if (saved !== null) {
-        if (mode === 'A/V') avRowsWrapper.innerHTML = saved;
-        else editor.innerHTML = saved;
-    } else {
-        if (mode === 'A/V') {
-            avRowsWrapper.innerHTML = `<div class="av-row"><div class="av-cell" contenteditable="true" spellcheck="false"></div><div class="av-cell" contenteditable="true" spellcheck="false"></div></div>`;
-        } else {
-            editor.innerHTML = '';
+        /* Subtle Dark Scrollbars */
+        *::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
         }
-    }
-}
-
-function getSavedDrafts() {
-    try { return JSON.parse(localStorage.getItem('draftroom_saved_drafts') || '[]'); }
-    catch (e) { return []; }
-}
-
-function promptSaveDraft() {
-    let defaultTitle = "";
-    if (activeDraftId) {
-        const existing = getSavedDrafts().find(d => d.id === activeDraftId);
-        if (existing) defaultTitle = existing.title;
-    }
-    if (!defaultTitle) {
-        let rawText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
-        defaultTitle = rawText.split('\n')[0].substring(0, 30) || `${currentMode} Draft`;
-    }
-    const title = prompt("Save Draft Title:", defaultTitle);
-    if (!title) return;
-
-    const drafts = getSavedDrafts();
-    let contentPayload = "";
-
-    if (currentMode === 'Book') {
-        syncCurrentChapterToState();
-        contentPayload = JSON.stringify({
-            chapters: bookChapters,
-            activeChapterId: activeChapterId
-        });
-    } else {
-        const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
-        contentPayload = stripSpellcheckMarkup(rawHtml);
-    }
-
-    const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    if (activeDraftId) {
-        const idx = drafts.findIndex(d => d.id === activeDraftId);
-        if (idx !== -1) {
-            drafts[idx].title = title;
-            drafts[idx].mode = currentMode;
-            drafts[idx].content = contentPayload;
-            drafts[idx].updatedAt = timestamp;
-            drafts[idx].intentionalWords = draftIntentionalWords;
-            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
-            renderDraftsList();
-            return;
+        *::-webkit-scrollbar-track {
+            background: transparent;
         }
-    }
-
-    const newDraft = {
-        id: 'draft_' + Date.now(),
-        title: title,
-        mode: currentMode,
-        content: contentPayload,
-        updatedAt: timestamp,
-        intentionalWords: draftIntentionalWords
-    };
-    drafts.unshift(newDraft);
-    activeDraftId = newDraft.id;
-    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
-    renderDraftsList();
-}
-
-function updateExistingDraft(id) {
-    const drafts = getSavedDrafts();
-    const idx = drafts.findIndex(d => d.id === id);
-    if (idx !== -1) {
-        if (currentMode === 'Book') {
-            syncCurrentChapterToState();
-            drafts[idx].content = JSON.stringify({
-                chapters: bookChapters,
-                activeChapterId: activeChapterId
-            });
-        } else {
-            const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
-            drafts[idx].content = stripSpellcheckMarkup(rawHtml);
+        *::-webkit-scrollbar-thumb {
+            background-color: #2a2a32;
+            border-radius: 999px;
+            border: 1px solid transparent;
         }
-        drafts[idx].mode = currentMode;
-        drafts[idx].updatedAt = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        drafts[idx].intentionalWords = draftIntentionalWords;
-        localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
-    }
-}
-
-function loadSavedDraft(id) {
-    const draft = getSavedDrafts().find(d => d.id === id);
-    if (!draft) return;
-
-    activeDraftId = draft.id;
-    draftIntentionalWords = draft.intentionalWords || {};
-
-    const normalizedMode = draft.mode === 'Random' ? 'Blank' : draft.mode;
-    switchMode(normalizedMode, true);
-
-    if (normalizedMode === 'Book') {
-        try {
-            const parsed = JSON.parse(draft.content);
-            if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
-                bookChapters = parsed.chapters;
-                activeChapterId = parsed.activeChapterId || bookChapters[0].id;
-            } else {
-                bookChapters = [];
-                activeChapterId = null;
-                ensureBookChaptersInitialized();
-            }
-        } catch (_) {
-            bookChapters = [{
-                id: 'chap_' + Date.now(),
-                title: 'Chapter 1',
-                content: draft.content || '',
-                notes: ''
-            }];
-            activeChapterId = bookChapters[0].id;
+        *::-webkit-scrollbar-thumb:hover {
+            background-color: #3f3f4a;
         }
-        const activeChap = bookChapters.find(c => c.id === activeChapterId) || bookChapters[0];
-        editor.innerHTML = activeChap.content || '';
-        renderBookChaptersList();
-        loadActiveChapterNotes();
-        runNativeSpellcheck(editor);
-    } else if (normalizedMode === 'A/V') {
-        avRowsWrapper.innerHTML = draft.content;
-        avRowsWrapper.querySelectorAll('.av-cell').forEach(c => runNativeSpellcheck(c));
-    } else {
-        editor.innerHTML = draft.content;
-        if (normalizedMode === 'Lyrics') updateLyricsTelemetry();
-        runNativeSpellcheck(editor);
-    }
+        *::-webkit-scrollbar-button,
+        *::-webkit-scrollbar-corner {
+            display: none;
+            background: transparent;
+        }
 
-    undoStack = [];
-    redoStack = [];
-    pushHistorySnapshot(true);
-    syncPaginationMetrics();
-    toggleDraftsPanel();
-}
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: var(--font-family);
+            font-size: var(--font-size);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            background-color: var(--panel-bg);
+            border-bottom: 2px solid var(--border-color);
+            padding: 12px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+        }
+        .brand {
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            letter-spacing: 2px;
+            font-size: 1.2rem;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .brand::before {
+            content: '';
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            background-color: #ff3e3e;
+            border-radius: 2px;
+        }
+        .mode-status-indicator {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            color: #71717a;
+            text-transform: uppercase;
+            background: var(--bg-color);
+            padding: 6px 14px;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+        }
+        .actions { display: flex; gap: 12px; align-items: center; }
+        .control-btn {
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: background 0.2s, border-color 0.2s;
+        }
+        .control-btn:hover { background-color: var(--border-color); }
+        .workspace { display: flex; flex: 1; overflow: hidden; position: relative; }
 
-function deleteSavedDraft(id, event) {
-    event.stopPropagation();
-    const updated = getSavedDrafts().filter(d => d.id !== id);
-    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(updated));
-    if (activeDraftId === id) activeDraftId = null;
-    renderDraftsList();
-}
+        /* LEFT SIDEBAR (TYPOGRAPHY & SCALING) */
+        .settings-sidebar {
+            width: 290px;
+            flex-shrink: 0;
+            background-color: var(--panel-bg);
+            border-right: 2px solid var(--border-color);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            overflow-y: auto;
+            transition: margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .settings-sidebar.collapsed { margin-left: -290px; }
+        .setting-group { display: flex; flex-direction: column; gap: 8px; }
+        .setting-group label {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #71717a;
+            font-weight: 700;
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        .setting-group select {
+            width: 100%;
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            padding: 8px;
+            border-radius: 4px;
+            outline: none;
+            font-family: inherit;
+        }
+        .zoom-controls { display: flex; gap: 8px; }
+        .zoom-controls button {
+            flex: 1;
+            padding: 8px;
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: var(--text-color);
+            cursor: pointer;
+            border-radius: 4px;
+            font-family: inherit;
+        }
+        .zoom-controls button:hover { background-color: var(--border-color); }
 
-function renderDraftsList() {
-    const drafts = getSavedDrafts();
-    draftsListContainer.innerHTML = '';
-    if (drafts.length === 0) {
-        draftsListContainer.innerHTML = '<div style="color:#71717a; font-size:0.85rem; text-align:center; margin-top:20px;">No saved drafts yet. Press Ctrl+S to save.</div>';
-        return;
-    }
-    drafts.forEach(d => {
-        const displayMode = d.mode === 'Random' ? 'Blank' : d.mode;
-        const item = document.createElement('div');
-        item.className = 'draft-item';
-        item.onclick = () => loadSavedDraft(d.id);
-        item.innerHTML = `
-            <div class="draft-item-title">${d.title}</div>
-            <div class="draft-item-meta">
-                <span>[${displayMode}] • ${d.updatedAt}</span>
-                <button class="draft-delete-btn" onclick="deleteSavedDraft('${d.id}', event)">Delete</button>
+        /* SAVED DRAFTS PANEL */
+        .drafts-panel {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 320px;
+            height: 100%;
+            background-color: var(--panel-bg);
+            border-right: 2px solid var(--border-color);
+            z-index: 50;
+            display: flex;
+            flex-direction: column;
+            transform: translateX(-100%);
+            transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            padding: 20px;
+        }
+        .drafts-panel.open { transform: translateX(0); }
+        .drafts-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            font-family: 'Space Grotesk', sans-serif;
+            font-weight: 700;
+            font-size: 1.1rem;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+        }
+        .drafts-backup-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .backup-action-btn {
+            flex: 1;
+            justify-content: center;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            padding: 7px 8px;
+            color: #a1a1aa;
+        }
+        .backup-action-btn:hover {
+            color: #ffffff;
+            border-color: var(--accent-color);
+        }
+        .drafts-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .draft-item {
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            padding: 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            transition: border-color 0.2s;
+        }
+        .draft-item:hover { border-color: var(--accent-color); }
+        .draft-item-title { font-weight: 600; font-size: 0.95rem; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .draft-item-meta { font-size: 0.75rem; color: #71717a; display: flex; justify-content: space-between; }
+        .draft-delete-btn { background: transparent; border: none; color: #ef4444; cursor: pointer; font-size: 0.8rem; }
+
+        /* CENTER EDITOR CONTAINER */
+        .editor-container {
+            flex: 1;
+            min-width: 0;
+            overflow-y: auto;
+            padding: 36px 40px 260px 40px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            background-color: var(--desk-color);
+            position: relative;
+            transition: padding 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .editor-paper {
+            width: 100%;
+            max-width: 850px;
+            min-height: var(--page-height);
+            position: relative;
+            outline: none;
+            padding: 56px 64px 56px 64px;
+            line-height: 1.5;
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+            background-image: repeating-linear-gradient(
+                to bottom,
+                var(--bg-color) 0px,
+                var(--bg-color) calc(var(--page-height) - 1px),
+                var(--border-color) calc(var(--page-height) - 1px),
+                var(--border-color) var(--page-height),
+                var(--desk-color) var(--page-height),
+                var(--desk-color) calc(var(--page-height) + var(--page-gap) - 1px),
+                var(--border-color) calc(var(--page-height) + var(--page-gap) - 1px),
+                var(--border-color) calc(var(--page-height) + var(--page-gap))
+            );
+            background-size: 100% calc(var(--page-height) + var(--page-gap));
+        }
+        .editor-paper a {
+            color: var(--accent-color);
+            text-decoration: underline;
+            text-underline-offset: 3px;
+            cursor: pointer;
+        }
+        .editor-paper > div,
+        .editor-paper > p,
+        .editor-paper > pre,
+        .editor-paper > blockquote {
+            margin-top: var(--page-break-push, 0px);
+        }
+
+        /* =====================================================================
+           BOOK MODE RIGHT-SIDE VERTICAL ICON RAIL & EXPANDING DRAWER
+           ===================================================================== */
+        .book-right-dock {
+            display: none;
+            flex-shrink: 0;
+            height: 100%;
+            z-index: 15;
+            background-color: var(--desk-color);
+        }
+        .book-right-dock.visible {
+            display: flex;
+        }
+        .book-icon-rail {
+            width: 52px;
+            height: 100%;
+            background-color: var(--desk-color);
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding-top: 22px;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+        .book-rail-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 8px;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            color: #a1a1aa;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.18s, border-color 0.18s, color 0.18s;
+            position: relative;
+        }
+        .book-rail-btn:hover {
+            background-color: var(--border-color);
+            color: #ffffff;
+        }
+        .book-rail-btn.active {
+            background-color: rgba(59, 130, 246, 0.18);
+            border-color: var(--accent-color);
+            color: #ffffff;
+        }
+        .book-drawer {
+            width: 0;
+            overflow: hidden;
+            background-color: var(--panel-bg);
+            border-left: 0 solid var(--border-color);
+            transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-left-width 0.3s;
+            display: flex;
+            flex-direction: column;
+        }
+        .book-drawer.open {
+            width: 300px;
+            border-left-width: 2px;
+        }
+        .book-drawer-inner {
+            width: 300px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: 18px;
+            gap: 14px;
+            overflow: hidden;
+        }
+        .book-drawer-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            color: #a1a1aa;
+        }
+        .book-add-chapter-btn {
+            background: var(--bg-color);
+            border: 1px solid var(--border-color);
+            color: #ffffff;
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 1.1rem;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.15s, background 0.15s;
+        }
+        .book-add-chapter-btn:hover {
+            border-color: var(--accent-color);
+            background-color: var(--border-color);
+        }
+        .book-chapters-list {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .book-chapter-tab {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 10px 12px;
+            border-radius: 8px;
+            background-color: transparent;
+            border: 1px solid transparent;
+            color: var(--text-color);
+            cursor: pointer;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.88rem;
+            transition: background 0.15s, border-color 0.15s;
+        }
+        .book-chapter-tab:hover {
+            background-color: var(--bg-color);
+            border-color: var(--border-color);
+        }
+        .book-chapter-tab.active {
+            background-color: rgba(59, 130, 246, 0.18);
+            border-color: var(--accent-color);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        .book-chapter-tab-left {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            min-width: 0;
+            flex: 1;
+        }
+        .book-chapter-title {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .book-chapter-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            opacity: 0;
+            transition: opacity 0.15s;
+        }
+        .book-chapter-tab:hover .book-chapter-actions,
+        .book-chapter-tab.active .book-chapter-actions {
+            opacity: 1;
+        }
+        .book-tab-icon-btn {
+            background: transparent;
+            border: none;
+            color: #71717a;
+            cursor: pointer;
+            font-size: 0.78rem;
+            padding: 2px 4px;
+            border-radius: 4px;
+        }
+        .book-tab-icon-btn:hover {
+            color: #ffffff;
+            background-color: var(--border-color);
+        }
+        .book-tab-icon-btn.del:hover {
+            color: #ef4444;
+        }
+
+        /* Chapter Notes View inside Book Drawer */
+        .book-notes-view {
+            display: none;
+            flex-direction: column;
+            flex: 1;
+            gap: 10px;
+            min-height: 0;
+        }
+        .book-notes-chapter-tag {
+            font-family: 'Inter', sans-serif;
+            font-size: 0.76rem;
+            color: var(--accent-color);
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .book-notes-textarea {
+            flex: 1;
+            width: 100%;
+            resize: none;
+            background-color: var(--bg-color);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 12px;
+            color: var(--text-color);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.84rem;
+            line-height: 1.55;
+            outline: none;
+        }
+        .book-notes-textarea:focus {
+            border-color: var(--accent-color);
+        }
+
+        /* BOTTOM-RIGHT PAGE & LIVE WORD COUNT PILL */
+        .page-indicator-pill {
+            position: fixed;
+            bottom: 18px;
+            right: 28px;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            color: #71717a;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            padding: 6px 12px;
+            border-radius: 4px;
+            z-index: 20;
+            pointer-events: none;
+            transition: right 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        body.book-rail-visible .page-indicator-pill {
+            right: 76px;
+        }
+        body.book-drawer-open .page-indicator-pill {
+            right: 376px;
+        }
+
+        .editor-paper.mode-lyrics, .editor-paper.mode-blank, .editor-paper.mode-random, .editor-paper.mode-book, .editor-paper.mode-code { white-space: pre-wrap; }
+        .editor-paper.mode-lyrics { padding-left: 84px; }
+        .editor-paper.mode-lyrics > div { position: relative; min-height: 1.5em; }
+        .editor-paper.mode-lyrics > div[data-bar-num]::before {
+            content: attr(data-bar-num);
+            position: absolute;
+            left: -52px;
+            width: 36px;
+            text-align: right;
+            color: #52525b;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78em;
+            user-select: none;
+            pointer-events: none;
+        }
+        .editor-paper.mode-lyrics > div[data-bar-meta]::after {
+            content: " " attr(data-bar-meta);
+            color: #3f3f46;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68em;
+            vertical-align: super;
+            line-height: 0;
+            margin-left: 6px;
+            letter-spacing: 0.3px;
+            user-select: none;
+            pointer-events: none;
+        }
+
+        /* SPELLCHECK */
+        .spell-error {
+            text-decoration-line: underline;
+            text-decoration-style: wavy;
+            text-decoration-color: #ef4444;
+            text-decoration-thickness: 1.5px;
+            text-underline-offset: 3px;
+            border-radius: 2px;
+        }
+        .spell-error.active-inspect { background-color: rgba(239, 68, 68, 0.22); }
+        .spellcheck-popup {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65);
+            padding: 8px 0;
+            display: none;
+            z-index: 1100;
+            min-width: 195px;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .spell-popup-header { padding: 6px 16px 4px 16px; font-size: 0.82rem; font-style: italic; color: #8b949e; pointer-events: none; }
+        .spell-popup-suggestion { padding: 8px 16px; font-size: 0.92rem; font-weight: 700; color: #ffffff; cursor: pointer; }
+        .spell-popup-suggestion:hover { background-color: var(--border-color); }
+        .spell-popup-divider { height: 1px; background-color: var(--border-color); margin: 6px 0; }
+        .spell-popup-ignore { padding: 8px 16px; font-size: 0.88rem; color: var(--text-color); cursor: pointer; }
+        .spell-popup-ignore:hover { background-color: var(--border-color); }
+
+        /* =====================================================================
+           FLOATING HORIZONTAL RICH-TEXT TOOLBAR & POPOVERS
+           ===================================================================== */
+        .rich-context-bar {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.75);
+            padding: 5px 6px;
+            display: none;
+            align-items: center;
+            gap: 3px;
+            z-index: 1200;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .rt-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-color);
+            height: 30px;
+            min-width: 30px;
+            padding: 0 7px;
+            border-radius: 5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            font-size: 0.88rem;
+            transition: background 0.14s, border-color 0.14s;
+            position: relative;
+        }
+        .rt-btn:hover, .rt-btn.active {
+            background-color: var(--border-color);
+            border-color: #3a3a45;
+        }
+        .rt-btn.toggled-on {
+            background-color: rgba(59, 130, 246, 0.22);
+            border-color: var(--accent-color);
+            color: #ffffff;
+        }
+        .rt-divider {
+            width: 1px;
+            height: 18px;
+            background-color: var(--border-color);
+            margin: 0 3px;
+        }
+        .rt-color-icon {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            gap: 2px;
+        }
+        .rt-color-bar {
+            width: 15px;
+            height: 3px;
+            border-radius: 1px;
+            background-color: #ffffff;
+        }
+        .rt-highlight-bar {
+            width: 15px;
+            height: 3px;
+            border-radius: 1px;
+            background-color: #eab308;
+        }
+
+        .rt-tooltip {
+            position: fixed;
+            background-color: #0e0e11;
+            border: 1px solid var(--border-color);
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.74rem;
+            font-weight: 500;
+            padding: 4px 9px;
+            border-radius: 5px;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7);
+            pointer-events: none;
+            display: none;
+            z-index: 1300;
+            white-space: nowrap;
+        }
+
+        .rt-style-popover {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.8);
+            padding: 6px 0;
+            display: none;
+            flex-direction: column;
+            z-index: 1250;
+            min-width: 185px;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .rt-style-item {
+            padding: 8px 16px;
+            cursor: pointer;
+            color: var(--text-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: background 0.14s;
+        }
+        .rt-style-item:hover { background-color: var(--border-color); }
+        .rt-style-item[data-style="normal"] { font-size: 0.9rem; font-weight: 400; }
+        .rt-style-item[data-style="title"] { font-size: 1.45rem; font-weight: 700; color: #ffffff; }
+        .rt-style-item[data-style="subtitle"] { font-size: 1.05rem; font-weight: 400; color: #a1a1aa; }
+        .rt-style-item[data-style="h1"] { font-size: 1.25rem; font-weight: 700; color: #ffffff; }
+        .rt-style-item[data-style="h2"] { font-size: 1.08rem; font-weight: 600; color: #e2e8f0; }
+        .rt-style-item[data-style="h3"] { font-size: 0.96rem; font-weight: 600; color: #a1a1aa; }
+
+        .rt-palette-popover {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            box-shadow: 0 16px 38px rgba(0, 0, 0, 0.85);
+            padding: 12px;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 1250;
+            width: 248px;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .rt-palette-reset {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 8px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            color: #a1a1aa;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-color);
+        }
+        .rt-palette-reset:hover { background-color: var(--border-color); color: #ffffff; }
+        .rt-swatch-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 4px;
+        }
+        .rt-swatch {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: transform 0.1s ease, border-color 0.1s ease;
+        }
+        .rt-swatch:hover {
+            transform: scale(1.22);
+            border-color: #ffffff;
+            z-index: 2;
+        }
+        .rt-custom-header {
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: #71717a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid var(--border-color);
+            padding-top: 8px;
+        }
+        .rt-clear-recent-btn {
+            background: transparent;
+            border: none;
+            color: #71717a;
+            font-size: 0.7rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .rt-clear-recent-btn:hover { color: #ef4444; }
+        .rt-custom-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 24px;
+        }
+        .rt-add-custom-btn {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 1px solid #52525b;
+            background-color: var(--bg-color);
+            color: #e2e8f0;
+            font-size: 0.95rem;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .rt-add-custom-btn:hover {
+            border-color: #ffffff;
+            background-color: var(--border-color);
+        }
+
+        /* DORMANT MODES (A/V, SCREENPLAY, CODE) */
+        .editor-paper.mode-code { font-family: 'JetBrains Mono', monospace !important; }
+        .code-keyword { color: #ff7b72; font-weight: bold; }
+        .code-string { color: #a5d6ff; }
+        .code-number { color: #79c0ff; }
+        .code-function { color: #d2a8ff; }
+        .code-comment { color: #8b949e; font-style: italic; }
+        .code-bracket { color: #ffa657; }
+
+        .av-container { display: none; width: 100%; max-width: 950px; flex-direction: column; gap: 10px; }
+        .av-row { display: flex; border: 1px solid var(--border-color); background: var(--bg-color); border-radius: 6px; }
+        .av-cell { flex: 1; padding: 15px; min-height: 100px; outline: none; border-right: 1px solid var(--border-color); line-height: 1.5; }
+        .av-cell:last-child { border-right: none; }
+        .av-header-row {
+            display: flex;
+            background: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            font-weight: bold;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            border-radius: 6px 6px 0 0;
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        .av-header-cell { flex: 1; padding: 10px 15px; color: #a1a1aa; }
+        .add-row-btn { align-self: flex-start; margin-top: 10px; font-family: 'Space Grotesk', sans-serif; }
+
+        .editor-paper.mode-screenplay { font-family: 'Courier Prime', monospace !important; max-width: 750px; padding: 60px 80px; }
+
+        .section-tag {
+            display: block;
+            font-weight: bold;
+            color: #ff3e3e;
+            text-transform: uppercase;
+            margin-top: 16px;
+            margin-bottom: 4px;
+            letter-spacing: 1px;
+            font-family: 'Inter', sans-serif;
+        }
+
+        @media print {
+            body, .editor-container, .workspace { background: white !important; color: black !important; overflow: visible !important; height: auto !important; }
+            header, .settings-sidebar, .book-right-dock, .drafts-panel, .rich-context-bar, .rt-style-popover, .rt-palette-popover, .rt-tooltip, .spellcheck-popup, .add-row-btn, .control-btn, .page-indicator-pill { display: none !important; }
+            .editor-container { padding: 0 !important; background: white !important; }
+            .editor-paper { box-shadow: none !important; border: none !important; background: white !important; background-image: none !important; padding: 0 !important; max-width: 100% !important; min-height: auto !important; }
+            .editor-paper > div, .editor-paper > p, .editor-paper > pre, .editor-paper > blockquote { margin-top: 0 !important; }
+            .spell-error { text-decoration: none !important; background: transparent !important; }
+            .editor-paper.mode-lyrics > div[data-bar-num]::before,
+            .editor-paper.mode-lyrics > div[data-bar-meta]::after { display: none !important; }
+            .editor-paper.mode-screenplay { color: #111111 !important; background: #ffffff !important; padding: 0 !important; }
+            .av-row { page-break-inside: avoid; border: 1px solid #000000 !important; background: white !important; }
+            .av-cell { border-right: 1px solid #000000 !important; color: black !important; }
+            .av-header-row { background: #eeeeee !important; }
+            .av-header-cell { color: black !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div style="display: flex; align-items: center; gap: 12px;">
+            <button class="control-btn" id="globalSidebarToggle" onclick="toggleSidebar()" style="font-size:1.15rem; padding: 6px 12px;" title="Toggle Typography Sidebar">☰</button>
+            <button class="control-btn" onclick="toggleDraftsPanel()" style="font-size: 0.85rem;" title="Open Saved Drafts Matrix">🗂️ Saved Drafts</button>
+            <button class="control-btn" onclick="triggerNewDraftFlow()" style="font-size: 0.85rem; font-weight: 700; border-color: var(--accent-color);" title="Create New Draft">+ New Draft</button>
+            <div class="brand" style="margin-left: 8px;">DRAFT ROOM</div>
+        </div>
+        <div class="mode-status-indicator" id="headerModeIndicator">[ Lyrics Active ]</div>
+        <div class="actions">
+            <button class="control-btn" onclick="exportTXT()">Export TXT</button>
+            <button class="control-btn" onclick="exportPDF()">Export PDF</button>
+        </div>
+    </header>
+
+    <div class="workspace">
+        <div class="drafts-panel" id="draftsPanel">
+            <div class="drafts-header">
+                <span>SAVED DRAFTS</span>
+                <button class="control-btn" style="padding: 4px 8px;" onclick="toggleDraftsPanel()">✕</button>
             </div>
-        `;
-        draftsListContainer.appendChild(item);
-    });
-}
+            <div class="drafts-backup-bar">
+                <button class="control-btn backup-action-btn" onclick="exportJSONBackup()" title="Download full workspace .json backup">↓ Export Backup</button>
+                <button class="control-btn backup-action-btn" onclick="triggerImportJSONBackup()" title="Restore drafts from a .json backup file">↑ Import Backup</button>
+                <input type="file" id="jsonBackupFileInput" accept=".json,application/json" style="display:none;" onchange="handleJSONBackupImport(event)">
+            </div>
+            <div class="drafts-list" id="draftsListContainer"></div>
+        </div>
 
-/* ==========================================================================
-   ONE-CLICK FULL WORKSPACE JSON BACKUP & RESTORE
-   ========================================================================== */
-function exportJSONBackup() {
-    // Flush current live edits into localStorage first
-    if (currentMode === 'Book') {
-        syncCurrentChapterToState();
-        localStorage.setItem('draftroom_autosave_Book', JSON.stringify({
-            chapters: bookChapters,
-            activeChapterId: activeChapterId
-        }));
-    } else {
-        const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
-        localStorage.setItem('draftroom_autosave_' + currentMode, stripSpellcheckMarkup(rawHtml));
-    }
-    if (activeDraftId) updateExistingDraft(activeDraftId);
+        <!-- Left Sidebar (Typography & Scaling Only) -->
+        <aside class="settings-sidebar" id="sidebarPanel">
+            <div class="setting-group">
+                <label>Typography</label>
+                <select id="fontFamilySelect" onchange="updateFontFamily(this.value)">
+                    <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                    <option value="'Courier Prime', monospace">Courier Prime</option>
+                    <option value="'Inter', sans-serif">Inter Standard</option>
+                    <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
+                </select>
+            </div>
+            <div class="setting-group">
+                <label>Scaling</label>
+                <div class="zoom-controls">
+                    <button onclick="adjustZoom(-1)">A-</button>
+                    <button onclick="adjustZoom(1)">A+</button>
+                </div>
+            </div>
+        </aside>
 
-    // Collect every draftroom_* key in localStorage (saved drafts, chapters, notes, autosaves, ignored words, settings)
-    const storageDump = {};
-    for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith('draftroom_')) {
-            storageDump[key] = localStorage.getItem(key);
+        <div class="editor-container" id="editorContainer">
+            <div class="editor-paper mode-lyrics" id="editor" contenteditable="true" spellcheck="false"></div>
+
+            <div class="av-container" id="avContainer">
+                <div class="av-header-row">
+                    <div class="av-header-cell">Visual Execution</div>
+                    <div class="av-header-cell">Audio Narrative / Blueprint</div>
+                </div>
+                <div id="avRowsWrapper">
+                    <div class="av-row">
+                        <div class="av-cell" contenteditable="true" spellcheck="false"></div>
+                        <div class="av-cell" contenteditable="true" spellcheck="false"></div>
+                    </div>
+                </div>
+                <button class="control-btn add-row-btn" onclick="addAVRow()">+ Append Timeline Row</button>
+            </div>
+
+            <div class="page-indicator-pill" id="pageIndicatorPill">PAGE 1 / 1  |  0 WORDS</div>
+        </div>
+
+        <!-- Book Mode Right-Side Dock (Chapters & Chapter Notes Drawer + Vertical Icon Rail) -->
+        <aside class="book-right-dock" id="bookRightDock">
+            <div class="book-drawer" id="bookDrawer">
+                <div class="book-drawer-inner">
+                    <div class="book-drawer-header">
+                        <span id="bookDrawerTitle">CHAPTERS</span>
+                        <button class="book-add-chapter-btn" id="bookAddChapterBtn" onclick="addBookChapter()" title="Add Chapter">+</button>
+                    </div>
+
+                    <!-- Chapters List View -->
+                    <div class="book-chapters-list" id="bookChaptersList"></div>
+
+                    <!-- Chapter Notes View -->
+                    <div class="book-notes-view" id="bookNotesView">
+                        <div class="book-notes-chapter-tag" id="bookNotesChapterTag">Chapter 1</div>
+                        <textarea class="book-notes-textarea" id="bookNotesTextarea" placeholder="Chapter notes, outline beats, timeline details..." oninput="handleBookNotesInput()"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <div class="book-icon-rail">
+                <button class="book-rail-btn" id="bookChaptersRailBtn" onclick="toggleBookDrawer('chapters')" title="Chapters">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                    </svg>
+                </button>
+                <button class="book-rail-btn" id="bookNotesRailBtn" onclick="toggleBookDrawer('notes')" title="Chapter Notes">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="16" y1="13" x2="8" y2="13"/>
+                        <line x1="16" y1="17" x2="8" y2="17"/>
+                    </svg>
+                </button>
+            </div>
+        </aside>
+    </div>
+
+    <!-- Floating Horizontal Rich-Text Context Toolbar -->
+    <div class="rich-context-bar" id="richContextBar">
+        <button class="rt-btn" id="rtStyleBtn" data-tip="Text styles" style="font-size: 0.78rem; font-weight: 500; padding: 0 9px;">
+            <span id="rtStyleLabel">Normal text</span>
+            <span style="font-size: 0.65rem; opacity: 0.75;">▾</span>
+        </button>
+        <div class="rt-divider"></div>
+        <button class="rt-btn" id="rtBoldBtn" data-tip="Bold (Ctrl+B)" style="font-weight: 800;">B</button>
+        <button class="rt-btn" id="rtItalicBtn" data-tip="Italic (Ctrl+I)" style="font-style: italic; font-family: Georgia, serif; font-size: 0.95rem;">I</button>
+        <button class="rt-btn" id="rtUnderlineBtn" data-tip="Underline (Ctrl+U)" style="text-decoration: underline;">U</button>
+        <button class="rt-btn" id="rtTextColorBtn" data-tip="Text color">
+            <span class="rt-color-icon">
+                <span style="font-weight: 700; font-size: 0.85rem;">A</span>
+                <span class="rt-color-bar" id="rtTextColorIndicator"></span>
+            </span>
+        </button>
+        <button class="rt-btn" id="rtHighlightBtn" data-tip="Highlight color">
+            <span class="rt-color-icon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M15.24 2.75a2.25 2.25 0 0 1 3.18 0l2.83 2.83a2.25 2.25 0 0 1 0 3.18l-9.9 9.9a2.25 2.25 0 0 1-1.06.59l-4.53 1.13a.75.75 0 0 1-.91-.91l1.13-4.53c.11-.41.32-.78.59-1.06l9.67-11.13Zm2.12 1.06a.75.75 0 0 0-1.06 0l-9.67 11.13a.75.75 0 0 0-.2.35l-.82 3.3 3.3-.82a.75.75 0 0 0 .35-.2l9.9-9.9a.75.75 0 0 0 0-1.06l-1.8-2.8ZM3 20.25h18v1.5H3v-1.5Z"/>
+                </svg>
+                <span class="rt-highlight-bar" id="rtHighlightIndicator"></span>
+            </span>
+        </button>
+    </div>
+
+    <div class="rt-tooltip" id="rtTooltip"></div>
+
+    <div class="rt-style-popover" id="rtStylePopover">
+        <div class="rt-style-item" data-style="normal">Normal text</div>
+        <div class="rt-style-item" data-style="title">Title</div>
+        <div class="rt-style-item" data-style="subtitle">Subtitle</div>
+        <div class="rt-style-item" data-style="h1">Heading 1</div>
+        <div class="rt-style-item" data-style="h2">Heading 2</div>
+        <div class="rt-style-item" data-style="h3">Heading 3</div>
+    </div>
+
+    <div class="rt-palette-popover" id="rtPalettePopover">
+        <div class="rt-palette-reset" id="rtPaletteResetBtn">
+            <span>⊘</span>
+            <span id="rtPaletteResetLabel">Reset to default</span>
+        </div>
+        <div class="rt-swatch-grid" id="rtSwatchGrid"></div>
+        <div class="rt-custom-header">
+            <span>CUSTOM</span>
+            <button class="rt-clear-recent-btn" id="rtClearRecentBtn" title="Clear recent colors">Clear</button>
+        </div>
+        <div class="rt-custom-row" id="rtCustomRow">
+            <button class="rt-add-custom-btn" id="rtAddCustomBtn" title="Pick custom color">+</button>
+            <input type="color" id="rtNativeColorInput" style="position:absolute; opacity:0; pointer-events:none; width:1px; height:1px;">
+        </div>
+    </div>
+
+    <div class="spellcheck-popup" id="spellcheckPopup">
+        <div class="spell-popup-header">Did you mean:</div>
+        <div class="spell-popup-suggestion" id="spellPopupSuggestion">misspelled</div>
+        <div class="spell-popup-divider"></div>
+        <div class="spell-popup-ignore" id="spellPopupIgnore">Ignore</div>
+    </div>
+
+    <!-- Modular JS Files -->
+    <script src="lexicon.js"></script>
+    <script src="spellcheck.js"></script>
+    <script src="modes.js"></script>
+    <script src="storage.js"></script>
+
+    <script>
+        if (typeof runNativeSpellcheck !== 'function') { window.runNativeSpellcheck = function() {}; }
+        if (typeof scheduleSpellcheck !== 'function') { window.scheduleSpellcheck = function() {}; }
+        if (typeof stripSpellcheckMarkup !== 'function') { window.stripSpellcheckMarkup = function(h) { return h; }; }
+        if (typeof closeSpellcheckPopup !== 'function') { window.closeSpellcheckPopup = function() {}; }
+        if (typeof setupSpellcheckMenu !== 'function') { window.setupSpellcheckMenu = function() {}; }
+
+        const editor = document.getElementById('editor');
+        const editorContainer = document.getElementById('editorContainer');
+        const avContainer = document.getElementById('avContainer');
+        const avRowsWrapper = document.getElementById('avRowsWrapper');
+        const sidebarPanel = document.getElementById('sidebarPanel');
+        const draftsPanel = document.getElementById('draftsPanel');
+        const draftsListContainer = document.getElementById('draftsListContainer');
+        const headerModeIndicator = document.getElementById('headerModeIndicator');
+        const pageIndicatorPill = document.getElementById('pageIndicatorPill');
+        const spellcheckPopup = document.getElementById('spellcheckPopup');
+        const spellPopupSuggestion = document.getElementById('spellPopupSuggestion');
+        const spellPopupIgnore = document.getElementById('spellPopupIgnore');
+
+        // Book Mode Dock & Drawer Elements
+        const bookRightDock = document.getElementById('bookRightDock');
+        const bookDrawer = document.getElementById('bookDrawer');
+        const bookDrawerTitle = document.getElementById('bookDrawerTitle');
+        const bookAddChapterBtn = document.getElementById('bookAddChapterBtn');
+        const bookChaptersList = document.getElementById('bookChaptersList');
+        const bookNotesView = document.getElementById('bookNotesView');
+        const bookNotesChapterTag = document.getElementById('bookNotesChapterTag');
+        const bookNotesTextarea = document.getElementById('bookNotesTextarea');
+        const bookChaptersRailBtn = document.getElementById('bookChaptersRailBtn');
+        const bookNotesRailBtn = document.getElementById('bookNotesRailBtn');
+
+        // Rich-Text Context Menu Elements
+        const richContextBar = document.getElementById('richContextBar');
+        const rtTooltip = document.getElementById('rtTooltip');
+        const rtStyleBtn = document.getElementById('rtStyleBtn');
+        const rtStyleLabel = document.getElementById('rtStyleLabel');
+        const rtBoldBtn = document.getElementById('rtBoldBtn');
+        const rtItalicBtn = document.getElementById('rtItalicBtn');
+        const rtUnderlineBtn = document.getElementById('rtUnderlineBtn');
+        const rtTextColorBtn = document.getElementById('rtTextColorBtn');
+        const rtHighlightBtn = document.getElementById('rtHighlightBtn');
+        const rtTextColorIndicator = document.getElementById('rtTextColorIndicator');
+        const rtHighlightIndicator = document.getElementById('rtHighlightIndicator');
+        const rtStylePopover = document.getElementById('rtStylePopover');
+        const rtPalettePopover = document.getElementById('rtPalettePopover');
+        const rtPaletteResetBtn = document.getElementById('rtPaletteResetBtn');
+        const rtPaletteResetLabel = document.getElementById('rtPaletteResetLabel');
+        const rtSwatchGrid = document.getElementById('rtSwatchGrid');
+        const rtCustomRow = document.getElementById('rtCustomRow');
+        const rtAddCustomBtn = document.getElementById('rtAddCustomBtn');
+        const rtNativeColorInput = document.getElementById('rtNativeColorInput');
+        const rtClearRecentBtn = document.getElementById('rtClearRecentBtn');
+
+        const contextMenu = richContextBar;
+
+        let currentMode = 'Lyrics';
+        let currentZoom = 16;
+        let autosaveTimeout = null;
+        let spellcheckTimeout = null;
+        let activeDraftId = null;
+        let isColoringCode = false;
+        let activeSpellTarget = null;
+        let draftIntentionalWords = {};
+
+        // Book Mode State
+        let bookChapters = [];
+        let activeChapterId = null;
+        let activeBookDrawerTab = null;
+
+        let savedSelectionRange = null;
+        let activePaletteMode = 'text';
+        const RECENT_COLORS_KEY = 'draftroom_recent_colors';
+        const PAGE_HEIGHT = 1056;
+        const PAGE_GAP = 28;
+        const PAGE_UNIT_HEIGHT = PAGE_HEIGHT + PAGE_GAP;
+        const PAGE_MARGIN_V = 56;
+
+        // =====================================================================
+        // UNDO / REDO HISTORY STACK (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
+        // =====================================================================
+        let undoStack = [];
+        let redoStack = [];
+        let isRestoringHistory = false;
+        let historyCaptureTimer = null;
+
+        function getWorkspaceSnapshot() {
+            if (currentMode === 'A/V') {
+                return JSON.stringify({ mode: 'A/V', html: stripSpellcheckMarkup(avRowsWrapper.innerHTML) });
+            }
+            return JSON.stringify({ mode: currentMode, html: stripSpellcheckMarkup(editor.innerHTML) });
         }
-    }
 
-    const backupBundle = {
-        app: 'DRAFT ROOM',
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        draftCount: getSavedDrafts().length,
-        data: storageDump
-    };
+        function pushHistorySnapshot(force = false) {
+            if (isRestoringHistory) return;
+            const snap = getWorkspaceSnapshot();
+            if (undoStack.length > 0 && undoStack[undoStack.length - 1] === snap) return;
+            undoStack.push(snap);
+            if (undoStack.length > 100) undoStack.shift();
+            if (force) redoStack = [];
+        }
 
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    const blob = new Blob([JSON.stringify(backupBundle, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `DraftRoom_Backup_${dateStamp}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-}
+        function scheduleHistorySnapshot() {
+            if (isRestoringHistory) return;
+            clearTimeout(historyCaptureTimer);
+            historyCaptureTimer = setTimeout(() => {
+                pushHistorySnapshot(true);
+            }, 350);
+        }
 
-function triggerImportJSONBackup() {
-    const input = document.getElementById('jsonBackupFileInput');
-    if (input) {
-        input.value = '';
-        input.click();
-    }
-}
+        function performUndo() {
+            clearTimeout(historyCaptureTimer);
+            pushHistorySnapshot(false);
+            if (undoStack.length <= 1) return;
 
-function handleJSONBackupImport(event) {
-    const file = event.target.files && event.target.files[0];
-    if (!file) return;
+            const currentSnap = undoStack.pop();
+            redoStack.push(currentSnap);
+            const prevSnap = undoStack[undoStack.length - 1];
+            applyHistorySnapshot(prevSnap);
+        }
 
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        try {
-            const parsed = JSON.parse(e.target.result);
-            const incomingData = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+        function performRedo() {
+            clearTimeout(historyCaptureTimer);
+            if (redoStack.length === 0) return;
 
-            if (!incomingData || typeof incomingData !== 'object') {
-                alert('Invalid Draft Room backup file.');
+            const nextSnap = redoStack.pop();
+            undoStack.push(nextSnap);
+            applyHistorySnapshot(nextSnap);
+        }
+
+        function applyHistorySnapshot(snapStr) {
+            try {
+                const parsed = JSON.parse(snapStr);
+                isRestoringHistory = true;
+                closeRichContextUI();
+                closeSpellcheckPopup();
+
+                if (parsed.mode === 'A/V' && currentMode === 'A/V') {
+                    avRowsWrapper.innerHTML = parsed.html;
+                    avRowsWrapper.querySelectorAll('.av-cell').forEach(c => runNativeSpellcheck(c));
+                } else if (currentMode !== 'A/V') {
+                    editor.innerHTML = parsed.html;
+                    if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                    if (currentMode === 'Code' && !isColoringCode) processSyntaxHighlighting();
+                    runNativeSpellcheck(editor);
+                    syncPaginationMetrics();
+                }
+                triggerAutosave();
+            } finally {
+                setTimeout(() => { isRestoringHistory = false; }, 30);
+            }
+        }
+
+        const GOOGLE_DOCS_PALETTE = [
+            "#000000", "#434343", "#666666", "#999999", "#b7b7b7", "#cccccc", "#d9d9d9", "#efefef", "#f3f3f3", "#ffffff",
+            "#980000", "#ff0000", "#ff9900", "#ffff00", "#00ff00", "#00ffff", "#4a86e8", "#0000ff", "#9900ff", "#ff00ff",
+            "#e6b8af", "#f4cccc", "#fce5cd", "#fff2cc", "#d9ead3", "#d0e0e3", "#c9daf8", "#cfe2f3", "#d9d2e9", "#ead1dc",
+            "#dd7e6b", "#ea9999", "#f9cb9c", "#ffe599", "#b6d7a8", "#a2c4c9", "#a4c2f4", "#9fc5e8", "#b4a7d6", "#d5a6bd",
+            "#cc4125", "#e06666", "#f6b26b", "#ffd966", "#93c47d", "#76a5af", "#6d9eeb", "#6fa8dc", "#8e7cc3", "#c27ba0",
+            "#a61c00", "#cc0000", "#e69138", "#f1c232", "#6aa84f", "#45818e", "#3c78d8", "#3d85c6", "#674ea7", "#a64d79",
+            "#85200c", "#990000", "#b45f06", "#bf9000", "#38761d", "#134f5c", "#1155cc", "#0b5394", "#351c75", "#741b47",
+            "#5b0f00", "#660000", "#783f04", "#7f6000", "#274e13", "#0c343d", "#1c4587", "#073763", "#20124d", "#4c1130"
+        ];
+
+        window.addEventListener('DOMContentLoaded', () => {
+            try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
+
+            document.documentElement.style.setProperty('--bg-color', '#121214');
+            document.documentElement.style.setProperty('--text-color', '#e2e8f0');
+            document.documentElement.style.setProperty('--panel-bg', '#1a1a1e');
+
+            loadFontSetting();
+            loadContent(currentMode);
+            setupEditorListeners();
+            setupRichContextMenu();
+            setupSpellcheckMenu();
+            renderDraftsList();
+            setupGlobalShortcuts();
+            updateHeaderModeIndicator();
+            syncBookModeUI();
+            syncPaginationMetrics();
+            if (currentMode === 'Lyrics') updateLyricsTelemetry();
+            runNativeSpellcheck(editor);
+
+            setTimeout(() => pushHistorySnapshot(true), 120);
+        });
+
+        /* =====================================================================
+           MUTUAL-EXCLUSION SIDEBARS & BOOK DRAWER CONTROLLERS
+           ===================================================================== */
+        function closeBookDrawer() {
+            activeBookDrawerTab = null;
+            bookDrawer.classList.remove('open');
+            bookChaptersRailBtn.classList.remove('active');
+            bookNotesRailBtn.classList.remove('active');
+            document.body.classList.remove('book-drawer-open');
+            setTimeout(() => syncPaginationMetrics(), 310);
+        }
+
+        function toggleSidebar() {
+            const willOpen = sidebarPanel.classList.contains('collapsed');
+            if (willOpen && activeBookDrawerTab !== null) {
+                closeBookDrawer();
+            }
+            sidebarPanel.classList.toggle('collapsed');
+            setTimeout(() => syncPaginationMetrics(), 310);
+        }
+
+        function toggleBookDrawer(tabName) {
+            if (currentMode !== 'Book') return;
+
+            if (activeBookDrawerTab === tabName) {
+                closeBookDrawer();
                 return;
             }
 
-            // Smart-merge saved drafts by ID so existing drafts update and local-only drafts stay intact
-            const existingDrafts = getSavedDrafts();
-            let incomingDrafts = [];
-            if (incomingData['draftroom_saved_drafts']) {
-                try {
-                    incomingDrafts = JSON.parse(incomingData['draftroom_saved_drafts']);
-                } catch (_) {
-                    incomingDrafts = [];
+            if (!sidebarPanel.classList.contains('collapsed')) {
+                sidebarPanel.classList.add('collapsed');
+            }
+
+            activeBookDrawerTab = tabName;
+            bookDrawer.classList.add('open');
+            document.body.classList.add('book-drawer-open');
+
+            bookChaptersRailBtn.classList.toggle('active', tabName === 'chapters');
+            bookNotesRailBtn.classList.toggle('active', tabName === 'notes');
+
+            if (tabName === 'chapters') {
+                bookDrawerTitle.textContent = 'CHAPTERS';
+                bookAddChapterBtn.style.display = 'flex';
+                bookChaptersList.style.display = 'flex';
+                bookNotesView.style.display = 'none';
+                renderBookChaptersList();
+            } else {
+                bookDrawerTitle.textContent = 'CHAPTER NOTES';
+                bookAddChapterBtn.style.display = 'none';
+                bookChaptersList.style.display = 'none';
+                bookNotesView.style.display = 'flex';
+                loadActiveChapterNotes();
+            }
+
+            setTimeout(() => syncPaginationMetrics(), 310);
+        }
+
+        function syncBookModeUI() {
+            if (currentMode === 'Book') {
+                bookRightDock.classList.add('visible');
+                document.body.classList.add('book-rail-visible');
+                ensureBookChaptersInitialized();
+                renderBookChaptersList();
+                if (activeBookDrawerTab === 'notes') {
+                    loadActiveChapterNotes();
+                }
+            } else {
+                closeBookDrawer();
+                bookRightDock.classList.remove('visible');
+                document.body.classList.remove('book-rail-visible');
+            }
+        }
+
+        function toggleDraftsPanel() {
+            draftsPanel.classList.toggle('open');
+            if (draftsPanel.classList.contains('open')) renderDraftsList();
+        }
+        function updateHeaderModeIndicator() { headerModeIndicator.innerText = `[ ${currentMode} Active ]`; }
+
+        function adjustZoom(direction) {
+            currentZoom += direction * 2;
+            if (currentZoom < 10) currentZoom = 10;
+            if (currentZoom > 36) currentZoom = 36;
+            document.documentElement.style.setProperty('--font-size', currentZoom + 'px');
+            syncPaginationMetrics();
+        }
+
+        /* =====================================================================
+           UNIVERSAL LIVE WORD COUNT & GOOGLE DOCS PAGINATION
+           ===================================================================== */
+        function getLiveWordCount() {
+            let rawText = '';
+            if (currentMode === 'A/V') {
+                rawText = avRowsWrapper.innerText || '';
+            } else {
+                rawText = editor.innerText || '';
+            }
+            const cleaned = rawText.replace(/\u200B/g, ' ').trim();
+            if (!cleaned) return 0;
+            return cleaned.split(/\s+/).filter(Boolean).length;
+        }
+
+        function updateStatusPill(activePage, totalPages) {
+            const words = getLiveWordCount();
+            const wordLabel = words === 1 ? '1 WORD' : `${words.toLocaleString()} WORDS`;
+            if (currentMode === 'A/V') {
+                pageIndicatorPill.innerText = wordLabel;
+            } else {
+                pageIndicatorPill.innerText = `PAGE ${activePage} / ${totalPages}  |  ${wordLabel}`;
+            }
+        }
+
+        function maintainCursorBreathingRoom() {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+
+            const range = selection.getRangeAt(0).cloneRange();
+            range.collapse(true);
+            let rect = range.getBoundingClientRect();
+
+            if (rect.top === 0 && rect.bottom === 0) {
+                const startNode = range.startContainer;
+                const el = startNode.nodeType === 1 ? startNode : startNode.parentElement;
+                if (el) rect = el.getBoundingClientRect();
+            }
+
+            if (rect && rect.bottom > 0) {
+                const containerRect = editorContainer.getBoundingClientRect();
+                const bottomComfortZone = containerRect.bottom - 180;
+                if (rect.bottom > bottomComfortZone) {
+                    editorContainer.scrollTop += (rect.bottom - bottomComfortZone);
                 }
             }
+        }
 
-            const mergedMap = new Map();
-            existingDrafts.forEach(d => { if (d && d.id) mergedMap.set(d.id, d); });
-            if (Array.isArray(incomingDrafts)) {
-                incomingDrafts.forEach(d => { if (d && d.id) mergedMap.set(d.id, d); });
+        function normalizeLooseEditorBlocks() {
+            const hasLooseText = Array.from(editor.childNodes).some(
+                n => n.nodeType === Node.TEXT_NODE && n.nodeValue.trim().length > 0
+            );
+            if (!hasLooseText) return;
+
+            const sel = window.getSelection();
+            let marker = null;
+            if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
+                try {
+                    const r = sel.getRangeAt(0).cloneRange();
+                    r.collapse(true);
+                    marker = document.createElement('span');
+                    marker.id = '__dr_caret_marker';
+                    r.insertNode(marker);
+                } catch (_) { marker = null; }
             }
-            const mergedDrafts = Array.from(mergedMap.values());
-            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(mergedDrafts));
 
-            // Restore other draftroom_* keys (autosaves, custom dictionary/ignored words, font, recent colors)
-            Object.keys(incomingData).forEach(key => {
-                if (key === 'draftroom_saved_drafts' || !key.startsWith('draftroom_')) return;
-                if (key.startsWith('draftroom_autosave_')) {
-                    const currentVal = localStorage.getItem(key);
-                    if (!currentVal || currentVal.trim() === '') {
-                        localStorage.setItem(key, incomingData[key]);
+            let curDiv = null;
+            const nodes = Array.from(editor.childNodes);
+            nodes.forEach(node => {
+                const isBlock = node.nodeType === Node.ELEMENT_NODE &&
+                    /^(DIV|P|PRE|BLOCKQUOTE|H[1-6]|UL|OL)$/.test(node.tagName);
+                if (isBlock) {
+                    curDiv = null;
+                } else if (node.nodeName === 'BR') {
+                    if (!curDiv) {
+                        const emptyDiv = document.createElement('div');
+                        emptyDiv.appendChild(document.createElement('br'));
+                        editor.insertBefore(emptyDiv, node);
                     }
+                    node.remove();
+                    curDiv = null;
                 } else {
-                    localStorage.setItem(key, incomingData[key]);
+                    if (!curDiv) {
+                        curDiv = document.createElement('div');
+                        editor.insertBefore(curDiv, node);
+                    }
+                    curDiv.appendChild(node);
                 }
             });
 
-            loadFontSetting();
-            renderDraftsList();
+            if (marker && marker.parentNode) {
+                const restoreR = document.createRange();
+                restoreR.setStartBefore(marker);
+                restoreR.collapse(true);
+                marker.remove();
+                sel.removeAllRanges();
+                sel.addRange(restoreR);
+            }
+        }
 
-            // If active editor is currently blank, load the restored autosave for the active mode
-            const activeText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
-            if (!activeText) {
-                loadContent(currentMode);
-                if (currentMode === 'Book') {
-                    syncBookModeUI();
-                } else if (currentMode === 'Lyrics') {
-                    updateLyricsTelemetry();
-                }
-                runNativeSpellcheck(editor);
-                syncPaginationMetrics();
+        function syncPaginationMetrics() {
+            pageIndicatorPill.style.display = 'block';
+            if (currentMode === 'A/V') {
+                updateStatusPill(1, 1);
+                return;
             }
 
-            alert(`Backup restored (${mergedDrafts.length} saved draft${mergedDrafts.length === 1 ? '' : 's'} available).`);
-        } catch (err) {
-            alert('Could not read backup file. Make sure it is a valid Draft Room .json backup.');
+            normalizeLooseEditorBlocks();
+
+            const blocks = Array.from(editor.children);
+            blocks.forEach(b => b.style.removeProperty('--page-break-push'));
+
+            const editorTop = editor.getBoundingClientRect().top;
+
+            for (let i = 0; i < blocks.length; i++) {
+                const block = blocks[i];
+                const rect = block.getBoundingClientRect();
+                const relTop = rect.top - editorTop;
+                const relBottom = rect.bottom - editorTop;
+
+                const pageIdx = Math.max(0, Math.floor(relTop / PAGE_UNIT_HEIGHT));
+                const pageSafeBottom = pageIdx * PAGE_UNIT_HEIGHT + (PAGE_HEIGHT - PAGE_MARGIN_V);
+                const nextPageSafeTop = (pageIdx + 1) * PAGE_UNIT_HEIGHT + PAGE_MARGIN_V;
+
+                if (relBottom > pageSafeBottom && relTop < nextPageSafeTop) {
+                    const pushPx = Math.ceil(nextPageSafeTop - relTop);
+                    if (pushPx > 0) {
+                        block.style.setProperty('--page-break-push', pushPx + 'px');
+                    }
+                }
+            }
+
+            let maxRelBottom = PAGE_HEIGHT - PAGE_MARGIN_V;
+            if (blocks.length > 0) {
+                const lastRect = blocks[blocks.length - 1].getBoundingClientRect();
+                maxRelBottom = Math.max(maxRelBottom, lastRect.bottom - editorTop);
+            }
+            const totalPages = Math.max(1, Math.floor(maxRelBottom / PAGE_UNIT_HEIGHT) + 1);
+            editor.style.minHeight = (totalPages * PAGE_UNIT_HEIGHT - PAGE_GAP) + 'px';
+
+            const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
+            const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / PAGE_UNIT_HEIGHT) + 1));
+            updateStatusPill(activePage, totalPages);
         }
-    };
-    reader.readAsText(file);
-}
 
-function htmlToPlainText(htmlStr) {
-    const temp = document.createElement('div');
-    temp.innerHTML = stripSpellcheckMarkup(htmlStr || '');
-    return temp.innerText.replace(/\u200B/g, '').trim();
-}
+        /* =====================================================================
+           AUTO-HYPERLINK ON PASTE & EDITOR LISTENERS
+           ===================================================================== */
+        function setupEditorListeners() {
+            editorContainer.addEventListener('scroll', () => {
+                const totalPages = Math.max(1, Math.round((editor.offsetHeight + PAGE_GAP) / PAGE_UNIT_HEIGHT));
+                const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
+                const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / PAGE_UNIT_HEIGHT) + 1));
+                updateStatusPill(activePage, totalPages);
+                closeSpellcheckPopup();
+                closeRichContextUI();
+            });
 
-function exportTXT() {
-    let textContent = "";
+            editor.addEventListener('paste', (e) => {
+                const pastedText = (e.clipboardData || window.clipboardData).getData('text/plain');
+                if (!pastedText) return;
 
-    if (currentMode === 'Book') {
-        syncCurrentChapterToState();
-        textContent = bookChapters.map(chap => {
-            const body = htmlToPlainText(chap.content);
-            return `${chap.title.toUpperCase()}\n${'='.repeat(chap.title.length)}\n\n${body}`;
-        }).join('\n\n\n----------------------------------------\n\n\n');
-    } else if (currentMode === 'A/V') {
-        const rows = avRowsWrapper.querySelectorAll('.av-row');
-        rows.forEach((row, index) => {
-            const cells = row.querySelectorAll('.av-cell');
-            textContent += `[SCENE ${index + 1}]\nVISUAL: ${cells[0].innerText.trim()}\nAUDIO:  ${cells[1].innerText.trim()}\n----------------------------------------\n`;
-        });
-    } else {
-        textContent = editor.innerText.replace(/\u200B/g, '');
-    }
+                const trimmed = pastedText.trim();
+                if (/^https?:\/\/[^\s]+$/i.test(trimmed)) {
+                    e.preventDefault();
+                    pushHistorySnapshot(true);
 
-    const blob = new Blob([textContent], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `DraftRoom_${currentMode}_${Date.now()}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-}
+                    const sel = window.getSelection();
+                    if (!sel.rangeCount) return;
+                    const range = sel.getRangeAt(0);
+                    range.deleteContents();
 
-function exportPDF() {
-    closeSpellcheckPopup();
-    closeRichContextUI();
+                    const anchor = document.createElement('a');
+                    anchor.href = trimmed;
+                    anchor.target = '_blank';
+                    anchor.rel = 'noopener noreferrer';
+                    anchor.textContent = trimmed;
 
-    if (currentMode === 'Book') {
-        syncCurrentChapterToState();
-        const originalHtml = editor.innerHTML;
-        const stitchedHtml = bookChapters.map((chap, idx) => {
-            const pageBreakStyle = idx > 0 ? 'page-break-before: always; margin-top: 32px;' : '';
-            return `<div style="${pageBreakStyle}"><h2 style="margin-bottom: 16px; font-weight: 700;">${chap.title}</h2>${stripSpellcheckMarkup(chap.content || '')}</div>`;
-        }).join('');
+                    const spacer = document.createTextNode(' ');
+                    range.insertNode(spacer);
+                    range.insertNode(anchor);
 
-        editor.innerHTML = stitchedHtml;
-        window.print();
-        editor.innerHTML = originalHtml;
-        runNativeSpellcheck(editor);
-        syncPaginationMetrics();
-        return;
-    }
+                    const afterRange = document.createRange();
+                    afterRange.setStart(spacer, 1);
+                    afterRange.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(afterRange);
 
-    window.print();
-}
+                    syncPaginationMetrics();
+                    pushHistorySnapshot(true);
+                    triggerAutosave();
+                }
+            });
+
+            editor.addEventListener('click', (e) => {
+                const link = e.target.closest('a');
+                if (link && link.href && (e.ctrlKey || e.metaKey)) {
+                    e.preventDefault();
+                    window.open(link.href, '_blank', 'noopener,noreferrer');
+                }
+            });
+
+            editor.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && !e.shiftKey) {
+                    const k = e.key.toLowerCase();
+                    if (k === 'b' || k === 'i' || k === 'u') {
+                        const sel = window.getSelection();
+                        if (sel && sel.toString().trim().length > 0) {
+                            e.preventDefault();
+                            savedSelectionRange = sel.getRangeAt(0).cloneRange();
+                            applyIsolatedFormat(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline');
+                            return;
+                        }
+                    }
+                }
+
+                if (e.shiftKey && e.key === 'Enter') {
+                    const selection = window.getSelection();
+                    if (!selection.rangeCount) return;
+
+                    let rangeNode = selection.getRangeAt(0).startContainer;
+                    while (rangeNode && rangeNode !== editor) {
+                        if (rangeNode.nodeName === 'A') {
+                            e.preventDefault();
+                            const escapeBreakDiv = document.createElement('div');
+                            escapeBreakDiv.innerHTML = '<br>';
+                            rangeNode.parentNode.insertBefore(escapeBreakDiv, rangeNode.nextSibling);
+                            
+                            const newSelectionRange = document.createRange();
+                            newSelectionRange.setStart(escapeBreakDiv, 0);
+                            newSelectionRange.collapse(true);
+                            selection.removeAllRanges();
+                            selection.addRange(newSelectionRange);
+                            
+                            pushHistorySnapshot(true);
+                            triggerAutosave();
+                            syncPaginationMetrics();
+                            maintainCursorBreathingRoom();
+                            return;
+                        }
+                        rangeNode = rangeNode.parentNode;
+                    }
+                }
+
+                if (currentMode === 'Code') {
+                    if (e.key === 'Tab') {
+                        e.preventDefault();
+                        document.execCommand('insertText', false, '    ');
+                    }
+                    
+                    const openClosePairs = { '{': '}', '(': ')', '[': ']', '"': '"', "'": "'" };
+                    if (openClosePairs[e.key] !== undefined) {
+                        e.preventDefault();
+                        const matchingClosingChar = openClosePairs[e.key];
+                        const cursorSelection = window.getSelection();
+                        const cursorRange = cursorSelection.getRangeAt(0);
+                        
+                        const bracketContainerSpan = document.createElement('span');
+                        bracketContainerSpan.innerText = e.key + matchingClosingChar;
+                        cursorRange.insertNode(bracketContainerSpan);
+                        
+                        cursorRange.setStart(bracketContainerSpan.firstChild, 1);
+                        cursorRange.collapse(true);
+                        cursorSelection.removeAllRanges();
+                        cursorSelection.addRange(cursorRange);
+                        pushHistorySnapshot(true);
+                        triggerAutosave();
+                    }
+                }
+
+                if (currentMode === 'Screenplay' && e.key === 'Tab') {
+                    e.preventDefault();
+                    handleScreenplayFormatting();
+                }
+
+                if (e.key === ' ' || e.key === 'Enter' || /^[.,!?;:]$/.test(e.key)) {
+                    pushHistorySnapshot(true);
+                    setTimeout(() => {
+                        runNativeSpellcheck(editor);
+                        if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                        syncPaginationMetrics();
+                    }, 10);
+                }
+
+                requestAnimationFrame(() => maintainCursorBreathingRoom());
+            });
+
+            editor.addEventListener('keyup', () => {
+                if (currentMode === 'Lyrics') updateLyricsTelemetry();
+            });
+
+            editor.addEventListener('input', () => {
+                scheduleHistorySnapshot();
+                triggerAutosave();
+                if (currentMode === 'Lyrics') {
+                    processSlashCommands();
+                    updateLyricsTelemetry();
+                }
+                if (currentMode === 'Code' && !isColoringCode) {
+                    processSyntaxHighlighting();
+                }
+                scheduleSpellcheck(editor);
+                syncPaginationMetrics();
+                maintainCursorBreathingRoom();
+            });
+
+            avContainer.addEventListener('keydown', (e) => {
+                if (e.key === ' ' || e.key === 'Enter' || /^[.,!?;:]$/.test(e.key)) {
+                    pushHistorySnapshot(true);
+                    const activeCell = e.target.closest('.av-cell');
+                    if (activeCell) setTimeout(() => runNativeSpellcheck(activeCell), 10);
+                }
+            });
+
+            avContainer.addEventListener('input', (e) => {
+                scheduleHistorySnapshot();
+                triggerAutosave();
+                const activeCell = e.target.closest('.av-cell');
+                if (activeCell) scheduleSpellcheck(activeCell);
+                updateStatusPill(1, 1);
+                maintainCursorBreathingRoom();
+            });
+        }
+
+        function setupGlobalShortcuts() {
+            window.addEventListener('keydown', (e) => {
+                if (e.ctrlKey || e.metaKey) {
+                    const k = e.key.toLowerCase();
+                    if (k === 's') {
+                        e.preventDefault();
+                        promptSaveDraft();
+                        return;
+                    }
+                    if (k === 'z' && !e.shiftKey) {
+                        e.preventDefault();
+                        performUndo();
+                        return;
+                    }
+                    if (k === 'y' || (k === 'z' && e.shiftKey)) {
+                        e.preventDefault();
+                        performRedo();
+                        return;
+                    }
+                }
+                if (e.key === 'Escape') {
+                    closeSpellcheckPopup();
+                    closeRichContextUI();
+                }
+            });
+        }
+
+        /* =====================================================================
+           ISOLATED RICH-TEXT FORMATTING ENGINE
+           ===================================================================== */
+        function closeRichContextUI() {
+            richContextBar.style.display = 'none';
+            rtStylePopover.style.display = 'none';
+            rtPalettePopover.style.display = 'none';
+            rtTooltip.style.display = 'none';
+            rtStyleBtn.classList.remove('active');
+            rtTextColorBtn.classList.remove('active');
+            rtHighlightBtn.classList.remove('active');
+        }
+
+        function hasAncestorUnderline(node) {
+            let cur = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+            while (cur && cur !== editor && !cur.classList.contains('av-cell')) {
+                if (cur.tagName === 'U') return true;
+                const inlineDeco = cur.style ? (cur.style.textDecorationLine || cur.style.textDecoration || '') : '';
+                if (inlineDeco.includes('underline')) return true;
+                cur = cur.parentElement;
+            }
+            return false;
+        }
+
+        function getSelectionComputedState(range) {
+            let node = range.commonAncestorContainer;
+            if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+            if (!node) return { isBold: false, isItalic: false, isUnderline: false, styleName: 'Normal text' };
+
+            const cs = window.getComputedStyle(node);
+            const weight = parseInt(cs.fontWeight, 10);
+            const isBold = cs.fontWeight === 'bold' || (!isNaN(weight) && weight >= 600);
+            const isItalic = cs.fontStyle === 'italic';
+            const isUnderline = hasAncestorUnderline(node);
+
+            let styleName = 'Normal text';
+            const styleEl = node.closest('[data-dr-style]');
+            if (styleEl) {
+                const map = { normal: 'Normal text', title: 'Title', subtitle: 'Subtitle', h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3' };
+                styleName = map[styleEl.getAttribute('data-dr-style')] || 'Normal text';
+            }
+            return { isBold, isItalic, isUnderline, styleName };
+        }
+
+        function cleanupEmptyFormatSpans(rootContainer) {
+            if (!rootContainer) return;
+            rootContainer.querySelectorAll('.dr-fmt').forEach(el => {
+                const cleanText = el.textContent.replace(/\u200B/g, '');
+                if (cleanText.length === 0) {
+                    el.remove();
+                    return;
+                }
+                if (!el.style.backgroundColor || el.style.backgroundColor === 'transparent') {
+                    el.style.backgroundColor = '';
+                    el.style.padding = '';
+                    el.style.borderRadius = '';
+                }
+                if (!el.getAttribute('style') || el.getAttribute('style').trim() === '') {
+                    el.replaceWith(...el.childNodes);
+                }
+            });
+            rootContainer.normalize();
+        }
+
+        function unwrapOuterStyleShell(range, rootContainer) {
+            let anc = range.commonAncestorContainer;
+            if (anc.nodeType === Node.TEXT_NODE) anc = anc.parentElement;
+            while (anc && anc !== rootContainer) {
+                const parent = anc.parentElement;
+                if (anc.matches && anc.matches('.dr-fmt, [data-dr-style]')) {
+                    const plainNodes = [...anc.childNodes];
+                    const first = plainNodes[0];
+                    const last = plainNodes[plainNodes.length - 1];
+                    anc.replaceWith(...plainNodes);
+                    if (first && last) {
+                        const newR = document.createRange();
+                        newR.setStartBefore(first);
+                        newR.setEndAfter(last);
+                        savedSelectionRange = newR;
+                    }
+                }
+                anc = parent;
+            }
+        }
+
+        function applyIsolatedFormat(type, value = null) {
+            if (!savedSelectionRange || savedSelectionRange.collapsed) return;
+
+            pushHistorySnapshot(true);
+
+            const rootContainer = (savedSelectionRange.commonAncestorContainer.nodeType === Node.TEXT_NODE
+                ? savedSelectionRange.commonAncestorContainer.parentElement
+                : savedSelectionRange.commonAncestorContainer
+            ).closest('#editor, .av-cell') || editor;
+
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(savedSelectionRange);
+
+            const currentState = getSelectionComputedState(savedSelectionRange);
+
+            if (type === 'textStyle' && value === 'normal') {
+                unwrapOuterStyleShell(savedSelectionRange, rootContainer);
+                const extracted = savedSelectionRange.extractContents();
+                const walker = document.createTreeWalker(extracted, NodeFilter.SHOW_TEXT);
+                let tn;
+                while ((tn = walker.nextNode())) {
+                    tn.nodeValue = tn.nodeValue.replace(/\u200B/g, '');
+                }
+                const plainText = document.createTextNode(extracted.textContent);
+                savedSelectionRange.insertNode(plainText);
+
+                const afterRange = document.createRange();
+                afterRange.setStart(plainText, plainText.length);
+                afterRange.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(afterRange);
+
+                cleanupEmptyFormatSpans(rootContainer);
+                savedSelectionRange = null;
+                closeRichContextUI();
+                if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                syncPaginationMetrics();
+                pushHistorySnapshot(true);
+                triggerAutosave();
+                return;
+            }
+
+            if (type === 'underline' && currentState.isUnderline) {
+                let anc = savedSelectionRange.commonAncestorContainer;
+                if (anc.nodeType === Node.TEXT_NODE) anc = anc.parentElement;
+                while (anc && anc !== rootContainer) {
+                    const parent = anc.parentElement;
+                    const deco = anc.style ? (anc.style.textDecorationLine || anc.style.textDecoration || '') : '';
+                    if (anc.tagName === 'U' || deco.includes('underline')) {
+                        if (anc.tagName === 'U') {
+                            anc.replaceWith(...anc.childNodes);
+                        } else {
+                            anc.style.textDecoration = '';
+                            anc.style.textDecorationLine = '';
+                            anc.style.textUnderlineOffset = '';
+                        }
+                    }
+                    anc = parent;
+                }
+                const extracted = savedSelectionRange.extractContents();
+                extracted.querySelectorAll('u').forEach(u => u.replaceWith(...u.childNodes));
+                extracted.querySelectorAll('[style*="text-decoration"]').forEach(el => {
+                    el.style.textDecoration = '';
+                    el.style.textDecorationLine = '';
+                    el.style.textUnderlineOffset = '';
+                });
+                savedSelectionRange.insertNode(extracted);
+                sel.removeAllRanges();
+                cleanupEmptyFormatSpans(rootContainer);
+                savedSelectionRange = null;
+                closeRichContextUI();
+                if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                syncPaginationMetrics();
+                pushHistorySnapshot(true);
+                triggerAutosave();
+                return;
+            }
+
+            if (type === 'textStyle') {
+                unwrapOuterStyleShell(savedSelectionRange, rootContainer);
+                sel.removeAllRanges();
+                sel.addRange(savedSelectionRange);
+            }
+
+            const extracted = savedSelectionRange.extractContents();
+            const walker = document.createTreeWalker(extracted, NodeFilter.SHOW_TEXT);
+            let tn;
+            while ((tn = walker.nextNode())) {
+                tn.nodeValue = tn.nodeValue.replace(/\u200B/g, '');
+            }
+
+            const span = document.createElement('span');
+            span.className = 'dr-fmt';
+            span.appendChild(extracted);
+
+            if (type === 'bold') {
+                span.querySelectorAll('[style*="font-weight"]').forEach(el => {
+                    if (!el.hasAttribute('data-dr-style')) el.style.fontWeight = '';
+                });
+                span.style.fontWeight = currentState.isBold ? '400' : '700';
+            } else if (type === 'italic') {
+                span.querySelectorAll('[style*="font-style"]').forEach(el => el.style.fontStyle = '');
+                span.style.fontStyle = currentState.isItalic ? 'normal' : 'italic';
+            } else if (type === 'underline') {
+                span.style.textDecoration = 'underline';
+                span.style.textUnderlineOffset = '3px';
+            } else if (type === 'color') {
+                span.querySelectorAll('[style*="color"]').forEach(el => el.style.color = '');
+                if (value === 'reset') {
+                    span.style.color = 'var(--text-color)';
+                    rtTextColorIndicator.style.backgroundColor = '#ffffff';
+                } else {
+                    span.style.color = value;
+                    rtTextColorIndicator.style.backgroundColor = value;
+                    saveRecentColor(value);
+                }
+            } else if (type === 'highlight') {
+                span.querySelectorAll('[style*="background"]').forEach(el => {
+                    el.style.backgroundColor = '';
+                    el.style.padding = '';
+                    el.style.borderRadius = '';
+                });
+                if (value === 'reset') {
+                    span.style.backgroundColor = '';
+                    span.style.padding = '';
+                    span.style.borderRadius = '';
+                } else {
+                    span.style.backgroundColor = value;
+                    span.style.padding = '0 2px';
+                    span.style.borderRadius = '3px';
+                    rtHighlightIndicator.style.backgroundColor = value;
+                    saveRecentColor(value);
+                }
+            } else if (type === 'textStyle') {
+                span.querySelectorAll('[data-dr-style], [style*="font-size"]').forEach(el => {
+                    el.removeAttribute('data-dr-style');
+                    el.style.fontSize = '';
+                    el.style.fontWeight = '';
+                    el.style.letterSpacing = '';
+                });
+                span.setAttribute('data-dr-style', value);
+
+                if (value === 'title') {
+                    span.style.fontSize = '2em';
+                    span.style.fontWeight = '700';
+                    span.style.letterSpacing = '-0.5px';
+                } else if (value === 'subtitle') {
+                    span.style.fontSize = '1.25em';
+                    span.style.fontWeight = '400';
+                    span.style.color = '#a1a1aa';
+                } else if (value === 'h1') {
+                    span.style.fontSize = '1.6em';
+                    span.style.fontWeight = '700';
+                } else if (value === 'h2') {
+                    span.style.fontSize = '1.32em';
+                    span.style.fontWeight = '600';
+                } else if (value === 'h3') {
+                    span.style.fontSize = '1.12em';
+                    span.style.fontWeight = '600';
+                    span.style.color = '#cbd5e1';
+                }
+            }
+
+            const exitAnchor = document.createTextNode('\u200B');
+            savedSelectionRange.insertNode(exitAnchor);
+            savedSelectionRange.insertNode(span);
+
+            const afterRange = document.createRange();
+            afterRange.setStart(exitAnchor, 1);
+            afterRange.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(afterRange);
+
+            cleanupEmptyFormatSpans(rootContainer);
+            savedSelectionRange = null;
+            closeRichContextUI();
+            if (currentMode === 'Lyrics') updateLyricsTelemetry();
+            syncPaginationMetrics();
+            pushHistorySnapshot(true);
+            triggerAutosave();
+        }
+
+        function getRecentColors() {
+            try {
+                const list = JSON.parse(localStorage.getItem(RECENT_COLORS_KEY) || '[]');
+                return Array.isArray(list) ? list.slice(0, 5) : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveRecentColor(hex) {
+            if (!hex || hex === 'reset') return;
+            const normalized = hex.toLowerCase();
+            let list = getRecentColors().filter(c => c.toLowerCase() !== normalized);
+            list.unshift(normalized);
+            list = list.slice(0, 5);
+            localStorage.setItem(RECENT_COLORS_KEY, JSON.stringify(list));
+            renderRecentColors();
+        }
+
+        function renderRecentColors() {
+            rtCustomRow.querySelectorAll('.rt-recent-swatch').forEach(el => el.remove());
+            const recents = getRecentColors();
+            recents.forEach(hex => {
+                const dot = document.createElement('div');
+                dot.className = 'rt-swatch rt-recent-swatch';
+                dot.style.backgroundColor = hex;
+                dot.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    applyIsolatedFormat(activePaletteMode === 'text' ? 'color' : 'highlight', hex);
+                });
+                rtCustomRow.appendChild(dot);
+            });
+        }
+
+        function buildGoogleDocsPalette() {
+            rtSwatchGrid.innerHTML = '';
+            GOOGLE_DOCS_PALETTE.forEach(hex => {
+                const swatch = document.createElement('div');
+                swatch.className = 'rt-swatch';
+                swatch.style.backgroundColor = hex;
+                swatch.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    applyIsolatedFormat(activePaletteMode === 'text' ? 'color' : 'highlight', hex);
+                });
+                rtSwatchGrid.appendChild(swatch);
+            });
+            renderRecentColors();
+        }
+
+        function setupRichContextMenu() {
+            buildGoogleDocsPalette();
+
+            richContextBar.querySelectorAll('.rt-btn').forEach(btn => {
+                btn.addEventListener('mouseenter', () => {
+                    const tipText = btn.getAttribute('data-tip');
+                    if (!tipText) return;
+                    rtTooltip.textContent = tipText;
+                    rtTooltip.style.display = 'block';
+                    const rect = btn.getBoundingClientRect();
+                    const tipW = rtTooltip.offsetWidth || 80;
+                    rtTooltip.style.left = `${Math.max(8, Math.min(window.innerWidth - tipW - 8, rect.left + rect.width / 2 - tipW / 2))}px`;
+                    rtTooltip.style.top = `${rect.bottom + 6}px`;
+                });
+                btn.addEventListener('mouseleave', () => {
+                    rtTooltip.style.display = 'none';
+                });
+            });
+
+            editorContainer.addEventListener('contextmenu', (e) => {
+                if (e.target.closest('.spell-error')) return;
+                const sel = window.getSelection();
+                if (sel && sel.toString().trim().length > 0 && sel.rangeCount > 0) {
+                    e.preventDefault();
+                    closeSpellcheckPopup();
+                    closeRichContextUI();
+
+                    savedSelectionRange = sel.getRangeAt(0).cloneRange();
+
+                    const state = getSelectionComputedState(savedSelectionRange);
+                    rtBoldBtn.classList.toggle('toggled-on', state.isBold);
+                    rtItalicBtn.classList.toggle('toggled-on', state.isItalic);
+                    rtUnderlineBtn.classList.toggle('toggled-on', state.isUnderline);
+                    rtStyleLabel.textContent = state.styleName;
+
+                    richContextBar.style.display = 'flex';
+                    const barW = richContextBar.offsetWidth || 275;
+                    const barH = richContextBar.offsetHeight || 40;
+                    const leftPos = Math.max(12, Math.min(window.innerWidth - barW - 12, e.clientX));
+                    const topPos = e.clientY - barH - 10 > 12 ? e.clientY - barH - 10 : e.clientY + 12;
+                    richContextBar.style.left = `${leftPos}px`;
+                    richContextBar.style.top = `${topPos}px`;
+                }
+            });
+
+            rtBoldBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                applyIsolatedFormat('bold');
+            });
+
+            rtItalicBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                applyIsolatedFormat('italic');
+            });
+
+            rtUnderlineBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                applyIsolatedFormat('underline');
+            });
+
+            rtStyleBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const isOpen = rtStylePopover.style.display === 'flex';
+                rtPalettePopover.style.display = 'none';
+                rtTextColorBtn.classList.remove('active');
+                rtHighlightBtn.classList.remove('active');
+
+                if (isOpen) {
+                    rtStylePopover.style.display = 'none';
+                    rtStyleBtn.classList.remove('active');
+                } else {
+                    rtStyleBtn.classList.add('active');
+                    rtStylePopover.style.display = 'flex';
+                    const rect = rtStyleBtn.getBoundingClientRect();
+                    rtStylePopover.style.left = `${Math.max(12, Math.min(window.innerWidth - 200, rect.left))}px`;
+                    rtStylePopover.style.top = `${rect.bottom + 6}px`;
+                }
+            });
+
+            rtStylePopover.querySelectorAll('.rt-style-item').forEach(item => {
+                item.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    applyIsolatedFormat('textStyle', item.getAttribute('data-style'));
+                });
+            });
+
+            function openPalettePopover(mode, anchorBtn) {
+                const sameOpen = rtPalettePopover.style.display === 'flex' && activePaletteMode === mode;
+                rtStylePopover.style.display = 'none';
+                rtStyleBtn.classList.remove('active');
+                rtTextColorBtn.classList.remove('active');
+                rtHighlightBtn.classList.remove('active');
+
+                if (sameOpen) {
+                    rtPalettePopover.style.display = 'none';
+                    return;
+                }
+
+                activePaletteMode = mode;
+                anchorBtn.classList.add('active');
+                rtPaletteResetLabel.textContent = mode === 'text' ? 'Reset text color' : 'None (remove highlight)';
+                renderRecentColors();
+
+                rtPalettePopover.style.display = 'flex';
+                const rect = anchorBtn.getBoundingClientRect();
+                const popW = 248;
+                rtPalettePopover.style.left = `${Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left - 80))}px`;
+                rtPalettePopover.style.top = `${rect.bottom + 6}px`;
+            }
+
+            rtTextColorBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openPalettePopover('text', rtTextColorBtn);
+            });
+
+            rtHighlightBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openPalettePopover('highlight', rtHighlightBtn);
+            });
+
+            rtPaletteResetBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                applyIsolatedFormat(activePaletteMode === 'text' ? 'color' : 'highlight', 'reset');
+            });
+
+            rtAddCustomBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                rtNativeColorInput.click();
+            });
+
+            rtNativeColorInput.addEventListener('input', (e) => {
+                const picked = e.target.value;
+                if (picked) {
+                    applyIsolatedFormat(activePaletteMode === 'text' ? 'color' : 'highlight', picked);
+                }
+            });
+
+            rtClearRecentBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                localStorage.removeItem(RECENT_COLORS_KEY);
+                renderRecentColors();
+            });
+
+            document.addEventListener('mousedown', (e) => {
+                if (
+                    !e.target.closest('#richContextBar') &&
+                    !e.target.closest('#rtStylePopover') &&
+                    !e.target.closest('#rtPalettePopover') &&
+                    e.target !== rtNativeColorInput
+                ) {
+                    closeRichContextUI();
+                }
+            });
+        }
+    </script>
+</body>
+</html>
