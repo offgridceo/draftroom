@@ -294,7 +294,10 @@
                 }
 
                 if (e.key === ' ' || e.key === 'Enter' || /^[.,!?;:]$/.test(e.key)) {
-                    setTimeout(() => runNativeSpellcheck(editor), 10);
+                    setTimeout(() => {
+                        runNativeSpellcheck(editor);
+                        if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                    }, 10);
                 }
 
                 requestAnimationFrame(() => maintainCursorBreathingRoom());
