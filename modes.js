@@ -274,47 +274,70 @@ function handleBookNotesInput() {
 }
 
 /* ==========================================================================
-   LYRICS MODE TELEMETRY & SLASH COMMANDS (UNTOUCHED)
+   LYRICS MODE WORD & SYLLABLE PER-BAR TELEMETRY
    ========================================================================== */
 function countSyllables(word) {
-    word = word.toLowerCase().replace(/[^a-z]/g, '');
-    if (!word) return 0;
-    if (word.length <= 3) return 1;
-    word = word.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
-    word = word.replace(/^y/, '');
-    const vowelGroups = word.match(/[aeiouy]{1,2}/g);
-    return vowelGroups ? Math.max(1, vowelGroups.length) : 1;
+    const clean = word.toLowerCase().replace(/[^a-z']/g, '').replace(/^'+|'+$/g, '');
+    if (!clean) return 0;
+
+    // Handle common English monosyllables and irregular syllable counts accurately
+    const exceptions = {
+        'the': 1, 'fire': 2, 'hour': 1, 'our': 1, 'every': 3, 'different': 3,
+        'chocolate': 3, 'interest': 3, 'evening': 2, 'family': 3, 'camera': 3,
+        'diamond': 3, 'poem': 2, 'poet': 2, 'lion': 2, 'quiet': 2, 'real': 1,
+        'idea': 3, 'area': 3, 'vehicle': 3, 'business': 2, 'vegetable': 3
+    };
+    if (exceptions[clean] !== undefined) return exceptions[clean];
+
+    if (clean.length <= 3) return 1;
+
+    let stem = clean;
+    // Strip trailing silent 'e' unless preceded by consonant + 'le' (e.g. "little" -> keeps "le")
+    if (stem.endsWith('e') && !stem.endsWith('le') && !stem.endsWith('ee') && !stem.endsWith('ye')) {
+        stem = stem.slice(0, -1);
+    }
+
+    const vowelGroups = stem.match(/[aeiouy]+/g);
+    let count = vowelGroups ? vowelGroups.length : 0;
+
+    // Words ending in consonant + 'le' (like "little", "battle", "people") add a syllable if no vowel group preceded
+    if (/[^aeiouy]le$/.test(clean) && !/[aeiouy]le$/.test(clean)) {
+        count++;
+    }
+
+    return Math.max(1, count);
 }
 
-function getLineSyllableCount(text) {
-    const words = text.trim().split(/\s+/).filter(Boolean);
-    let total = 0;
-    for (const w of words) { total += countSyllables(w); }
-    return total;
-}
+function getLineWordAndSyllableStats(text) {
+    const tokens = text
+        .replace(/\u200B/g, ' ')
+        .trim()
+        .split(/\s+/)
+        .filter(tok => /[a-zA-Z0-9]/.test(tok));
 
-function getRhymeKey(text) {
-    const cleanWords = text.toLowerCase().replace(/[^a-z\s]/g, '').trim().split(/\s+/).filter(Boolean);
-    if (cleanWords.length === 0) return null;
-    const lastWord = cleanWords[cleanWords.length - 1];
-    const vowelMatch = lastWord.match(/[aeiouy]+[^aeiouy]*$/);
-    return vowelMatch ? vowelMatch[0] : lastWord.slice(-2);
-}
+    let wordCount = 0;
+    let syllableCount = 0;
 
-function getRhymeLetter(index) {
-    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    return alphabet[index % alphabet.length];
+    for (const tok of tokens) {
+        wordCount++;
+        const lettersOnly = tok.replace(/[^a-zA-Z']/g, '');
+        if (lettersOnly) {
+            syllableCount += countSyllables(lettersOnly);
+        } else if (/\d/.test(tok)) {
+            syllableCount += 1;
+        }
+    }
+
+    return { wordCount, syllableCount };
 }
 
 function updateLyricsTelemetry() {
     if (currentMode !== 'Lyrics') return;
     const lines = Array.from(editor.children).filter(el => el.tagName === 'DIV');
     let barCounter = 0;
-    const rhymeMap = {};
-    let nextRhymeIndex = 0;
 
     lines.forEach(div => {
-        const text = div.innerText.trim();
+        const text = div.innerText.replace(/\u200B/g, '').trim();
         const isSectionHeader = div.querySelector('.section-tag') !== null || /^\[.*\]$/.test(text);
 
         if (!text || isSectionHeader) {
@@ -322,26 +345,14 @@ function updateLyricsTelemetry() {
             div.removeAttribute('data-bar-meta');
             if (isSectionHeader) {
                 barCounter = 0;
-                for (const key in rhymeMap) delete rhymeMap[key];
-                nextRhymeIndex = 0;
             }
             return;
         }
 
         barCounter++;
-        const syllables = getLineSyllableCount(text);
-        const rKey = getRhymeKey(text);
-        let rLetter = '-';
-
-        if (rKey) {
-            if (!rhymeMap[rKey]) {
-                rhymeMap[rKey] = getRhymeLetter(nextRhymeIndex++);
-            }
-            rLetter = rhymeMap[rKey];
-        }
-
+        const { wordCount, syllableCount } = getLineWordAndSyllableStats(text);
         div.setAttribute('data-bar-num', String(barCounter).padStart(2, '0'));
-        div.setAttribute('data-bar-meta', `[${syllables}s · ${rLetter}]`);
+        div.setAttribute('data-bar-meta', `W:${wordCount}, S:${syllableCount}`);
     });
 }
 
