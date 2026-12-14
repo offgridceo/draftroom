@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@300;400;500;700&family=Inter:wght@300;400;600;700&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
     <!-- External Stylesheet -->
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 
@@ -138,14 +138,20 @@
         <div class="spell-popup-ignore" id="spellPopupIgnore">Ignore</div>
     </div>
 
-    <!-- Modular Scripts (Order matters: Lexicon -> Spellcheck -> Modes -> Storage) -->
-    <script src="lexicon.js"></script>
-    <script src="spellcheck.js"></script>
-    <script src="modes.js"></script>
-    <script src="storage.js"></script>
+    <!-- Modular Scripts (Cache-busted with ?v=2) -->
+    <script src="lexicon.js?v=2"></script>
+    <script src="spellcheck.js?v=2"></script>
+    <script src="modes.js?v=2"></script>
+    <script src="storage.js?v=2"></script>
 
     <!-- Core Workspace Bootstrap & Input Orchestrator -->
     <script>
+        if (typeof runNativeSpellcheck !== 'function') { window.runNativeSpellcheck = function() {}; }
+        if (typeof scheduleSpellcheck !== 'function') { window.scheduleSpellcheck = function() {}; }
+        if (typeof stripSpellcheckMarkup !== 'function') { window.stripSpellcheckMarkup = function(h) { return h; }; }
+        if (typeof closeSpellcheckPopup !== 'function') { window.closeSpellcheckPopup = function() {}; }
+        if (typeof setupSpellcheckMenu !== 'function') { window.setupSpellcheckMenu = function() {}; }
+
         const editor = document.getElementById('editor');
         const editorContainer = document.getElementById('editorContainer');
         const avContainer = document.getElementById('avContainer');
@@ -169,7 +175,7 @@
         let activeSpellTarget = null;
         let draftIntentionalWords = {};
 
-        const PAGE_UNIT_HEIGHT = 1084; // 1056px sheet + 28px gap
+        const PAGE_UNIT_HEIGHT = 1084;
 
         window.addEventListener('DOMContentLoaded', () => {
             try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
@@ -301,6 +307,10 @@
                 }
 
                 requestAnimationFrame(() => maintainCursorBreathingRoom());
+            });
+
+            editor.addEventListener('keyup', () => {
+                if (currentMode === 'Lyrics') updateLyricsTelemetry();
             });
 
             editor.addEventListener('input', () => {
