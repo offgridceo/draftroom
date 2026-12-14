@@ -761,6 +761,9 @@
         <div class="spell-popup-ignore" id="spellPopupIgnore">Ignore</div>
     </div>
 
+    <!-- External Bilingual Spellcheck Lexicon (Loads from root folder alongside index.html) -->
+    <script src="lexicon.js"></script>
+
     <script>
         const editor = document.getElementById('editor');
         const editorContainer = document.getElementById('editorContainer');
@@ -785,7 +788,6 @@
         let activeSpellTarget = null;
 
         // Per-draft memory: tracks how many times a specific spelling was ignored or intentionally reused
-        // Once a spelling reaches 2+ intentional occurrences/ignores in the current draft, it is whitelisted
         let draftIntentionalWords = {};
 
         const PAGE_UNIT_HEIGHT = 1084; // 1056px sheet + 28px gap
@@ -804,169 +806,21 @@
         const VALID_COMMANDS = ['/verse', '/chorus', '/hook', '/bridge', '/intro', '/outro', '/pre-chorus'];
 
         /* =====================================================================
-           COMPACT ENGLISH + SPANISH LEXICON & PHONETIC SUGGESTION ENGINE
+           EXTERNAL LEXICON BINDING & BILINGUAL SPELLCHECK ENGINE
            ===================================================================== */
-        const CORE_LEXICON = new Set([
-            // Core English Vocabulary & Common Writing / Creative Terms
-            "the","be","to","of","and","a","in","that","have","i","it","for","not","on","with","he","as","you","do","at",
-            "this","but","his","by","from","they","we","say","her","she","or","an","will","my","one","all","would","there",
-            "their","what","so","up","out","if","about","who","get","which","go","me","when","make","can","like","time","no",
-            "just","him","know","take","people","into","year","your","good","some","could","them","see","other","than","then",
-            "now","look","only","come","its","over","think","also","back","after","use","two","how","our","work","first","well",
-            "way","even","new","want","because","any","these","give","day","most","us","is","are","was","were","been","being",
-            "has","had","does","did","doing","made","making","going","gone","came","coming","took","taken","seeing","seen","saw",
-            "knew","known","knowing","thought","thinking","worked","working","used","using","wanted","wanting","called","calling",
-            "word","words","write","writing","written","wrote","draft","drafts","room","mode","lyrics","lyric","lyricist","bar",
-            "bars","verse","verses","chorus","hook","bridge","intro","outro","beat","beats","flow","rhyme","rhymes","rhyming",
-            "sound","sounds","music","track","tracks","song","songs","studio","mic","voice","vocal","vocals","screenplay","scene",
-            "scenes","script","scripts","scripting","story","stories","storytelling","edit","editing","editor","editors","video",
-            "videos","short","form","long","content","shoot","shoots","planning","plan","plans","style","styles","strategy",
-            "strategies","algorithm","algorithms","platform","platforms","audience","audiences","topic","topics","era","viral",
-            "clip","clips","clout","performance","based","payout","payouts","industry","hiring","company","companies","noticed",
-            "nowadays","understand","engaging","through","animation","knowledge","effort","fancy","graphics","movement","adapt",
-            "actually","conquer","weaponizing","strength","strengths","weakness","weaknesses","instinct","instincts","keep","trends",
-            "boring","study","data","math","fun","portfolio","evolved","skills","include","misspelled","misspell","misspelling",
-            "spelling","spell","spelled","correct","correction","correctly","ignore","ignored","ignoring","purpose","purposely",
-            "feature","features","native","popup","window","windows","option","options","suggest","suggestion","suggestions","dark",
-            "color","colors","palette","palettes","light","screen","monitor","page","pages","bottom","cursor","pointer","typing",
-            "type","typed","text","line","lines","empty","blank","count","counting","counter","syllable","syllables","number",
-            "numbers","parentheses","smaller","charcoal","exponent","power","creative","work","delay","subtract","however","many",
-            "code","coding","coder","project","projects","web","dev","development","developer","file","files","folder","function",
-            "variable","variables","string","strings","array","arrays","object","objects","element","elements","syntax","html",
-            "css","javascript","github","app","apps","phone","mobile","download","install","build","building","system","systems",
-            "always","never","sometimes","often","usually","really","very","much","more","less","little","big","great","best",
-            "better","bad","worse","worst","right","wrong","true","false","real","fake","high","low","fast","slow","hard","easy",
-            "early","late","today","tonight","tomorrow","yesterday","night","morning","world","life","mind","head","heart","soul",
-            "eyes","hands","face","blood","pain","fear","love","hate","truth","lies","power","money","street","streets","city",
-            "home","house","door","wall","floor","light","shadow","shadows","black","white","red","blue","gold","green","grey",
-            "gray","note","notes","notebook","research","learn","learning","watch","youtube","tab","second","laptop","replace",
-            "complex","simple","value","place","vision","future","able","need","needs","needed","feel","feels","feeling","felt",
-            "seem","seems","seemed","honest","myself","brought","forth","changing","thing","things","without","within","between",
-            "under","above","below","before","during","since","until","while","where","why","each","every","both","few","several",
-            "such","own","same","different","next","last","another","again","once","twice","three","four","five","six","seven",
-            "eight","nine","ten","hundred","thousand","million","okay","yes","yeah","nah","ain't","don't","can't","won't","it's",
-            "i'm","i've","i'll","i'd","you're","you've","you'll","he's","she's","we're","we've","they're","they've","that's",
-            "there's","what's","who's","isn't","aren't","wasn't","weren't","hasn't","haven't","hadn't","doesn't","didn't",
-            "wouldn't","couldn't","shouldn't","mustn't","let's","gonna","wanna","gotta","kinda","sorta","ya","yo","bro","man",
-
-            // Core Spanish Vocabulary (Supporting Bilingual Writing & Lyrics)
-            "el","la","los","las","un","una","unos","unas","de","del","al","a","en","con","por","para","sin","sobre","entre",
-            "hasta","desde","hacia","según","contra","tras","mediante","durante","que","qué","quien","quién","quienes","cual",
-            "cuál","cuales","como","cómo","donde","dónde","cuando","cuándo","cuanto","cuánto","porque","porqué","pero","sino",
-            "aunque","mientras","si","sí","no","ni","o","u","y","e","yo","tú","tu","él","ella","ello","nosotros","nosotras",
-            "ustedes","ellos","ellas","me","te","se","nos","le","les","lo","mi","mis","tus","su","sus","nuestro","nuestra",
-            "este","esta","estos","estas","ese","esa","esos","esas","aquel","aquella","aquellos","aquellas","esto","eso","aquello",
-            "todo","toda","todos","todas","nada","algo","alguien","nadie","alguno","alguna","ninguno","ninguna","otro","otra",
-            "otros","otras","mismo","misma","mismos","mismas","tan","tanto","tanta","tantos","tantas","muy","más","menos","bien",
-            "mal","mejor","peor","mucho","mucha","muchos","muchas","poco","poca","pocos","pocas","bastante","demasiado","siempre",
-            "nunca","jamás","también","tampoco","ya","aún","todavía","ahora","antes","después","luego","pronto","tarde","temprano",
-            "hoy","ayer","mañana","noche","día","días","tiempo","vida","mundo","casa","calle","ciudad","gente","persona","personas",
-            "hombre","mujer","niña","niño","niños","niñas","padre","madre","hijo","hija","hermano","hermana","amigo","amiga",
-            "corazón","alma","mente","cabeza","ojos","manos","cara","rostro","sangre","dolor","miedo","amor","odio","verdad",
-            "mentira","fuerza","poder","dinero","trabajo","arte","música","letra","letras","verso","versos","rima","rimas","ritmo",
-            "voz","historia","historias","libro","capítulo","capítulos","página","páginas","palabra","palabras","texto","nota","notas",
-            "ser","es","son","era","eran","fue","fueron","sido","estar","está","están","estaba","estaban","estuvo","estado",
-            "tener","tiene","tienen","tenía","tuvo","tenido","hacer","hace","hacen","hacía","hizo","hecho","poder","puede","pueden",
-            "podía","pudo","decir","dice","dicen","decía","dijo","dicho","ir","va","van","iba","iban","fue","ido","ver","ve","ven",
-            "veía","vio","visto","dar","da","dan","daba","dio","dado","saber","sabe","saben","sabía","supo","querer","quiere",
-            "quieren","quería","quiso","llegar","llega","pasar","pasa","deber","debe","poner","pone","parecer","parece","quedar",
-            "queda","creer","cree","hablar","habla","llevar","lleva","dejar","deja","seguir","sigue","siguen","encontrar","encuentra",
-            "llamar","llama","venir","viene","pensar","piensa","salir","sale","volver","vuelve","tomar","toma","conocer","conoce",
-            "vivir","vive","sentir","siente","tratar","trata","mirar","mira","miran","contar","cuenta","cuentas","empezar","empieza",
-            "esperar","espera","buscar","busca","existir","existe","entrar","entra","trabajar","trabaja","escribir","escribe",
-            "perder","pierde","producir","produce","ocurrir","ocurre","entender","entiende","pedir","pide","recibir","recibe",
-            "recordar","recuerda","terminar","termina","permitir","permite","aparecer","aparece","conseguir","consigue","comenzar",
-            "servir","sirve","sacar","saca","necesitar","necesita","mantener","mantiene","resultar","resulta","leer","lee","caer",
-            "cae","cambiar","cambia","presentar","presenta","crear","crea","abrir","abre","considerar","considera","oír","oye",
-            "acabar","acaba","convertir","convierte","ganar","gana","formar","forma","traer","trae","partir","parte","morir","muere",
-            "aceptar","acepta","realizar","realiza","suponer","supone","comprender","comprende","lograr","logra","explicar","explica",
-            "preguntar","pregunta","tocar","toca","reconocer","reconoce","estudiar","estudia","alcanzar","alcanza","nacer","nasce",
-            "dirigir","dirige","correr","corre","utilizar","utiliza","pagar","paga","ayudar","ayuda","gustar","gusta","jugar","juega",
-            "escuchar","escucha","cumplir","cumple","ofrecer","ofrece","descubrir","descubre","levantar","levanta","intentar","intenta",
-            "solo","sólo","inocente","dormía","abrazada","muñecas","ensayando","caminatas","gestos","sonrisas","portada","frente",
-            "espejo","soñando","reflejo","pasarela","real","cegada","ante","complejo","subiendo","bailes","redes","supervisión",
-            "expuesta","viejos","intenciones","puercas","presentó","estrellas","hermosa","sabes","favoritas","saberlo","compartía",
-            "mercados","ocultos","red","oscura","envían","guiones","encargo","deseos","basura","bajas","mirada","figura","paterna",
-            "graban","diario","policía","fin","atrapa","ratón","trauma","hiberna","archivos","fría","juzgan","calma","interna",
-            "muestres","emoción","destellos","inocencia","presos","transmisión","distribución","tantos","menores","acumulando",
-            "heridas","rabia","lado","monstruos","intactos","almas","partidas","tres","nombres","perdona"
-        ]);
-
-        // Common real-world typos -> instant exact canonical fixes
-        const COMMON_TYPO_MAP = {
-            "mispelled": "misspelled",
-            "mispell": "misspell",
-            "mispelling": "misspelling",
-            "writting": "writing",
-            "writtable": "writable",
-            "pinter": "pointer",
-            "wya": "way",
-            "workpasce": "workspace",
-            "workspcae": "workspace",
-            "partiular": "particular",
-            "syllabels": "syllables",
-            "imagining": "imagining",
-            "imagin": "imagine",
-            "imagingin": "imagining",
-            "shoudl": "should",
-            "shouldnt": "shouldn't",
-            "cant": "can't",
-            "dont": "don't",
-            "wont": "won't",
-            "didnt": "didn't",
-            "doesnt": "doesn't",
-            "isnt": "isn't",
-            "arent": "aren't",
-            "wasnt": "wasn't",
-            "werent": "weren't",
-            "im": "I'm",
-            "ive": "I've",
-            "ill": "I'll",
-            "idk": "IDK",
-            "teh": "the",
-            "adn": "and",
-            "taht": "that",
-            "tha": "that",
-            "tunderstand": "understand",
-            "strenght": "strength",
-            "strenghts": "strengths",
-            "strengths": "strengths",
-            "recieve": "receive",
-            "beleive": "believe",
-            "acheive": "achieve",
-            "seperate": "separate",
-            "definately": "definitely",
-            "occured": "occurred",
-            "untill": "until",
-            "wich": "which",
-            "becuase": "because",
-            "beacuse": "because",
-            "alot": "a lot",
-            "nantive": "native",
-            "obvousy": "obviously",
-            "obviously": "obviously",
-            "palet": "palette",
-            "pallets": "palettes",
-            "mantioned": "mentioned",
-            "exmaple": "example",
-            "exmaples": "examples",
-            "fature": "feature",
-            "fatures": "features",
-            "langauge": "language",
-            "funtion": "function",
-            "funciton": "function",
-            "retun": "return",
-            "reutrn": "return",
-            "compartia": "compartía",
-            "fria": "fría",
-            "distribucion": "distribución",
-            "mas": "más"
+        const LEX = window.DRAFTROOM_LEXICON || {
+            enMarkers: new Set(),
+            esMarkers: new Set(),
+            en: new Set(),
+            es: new Set(),
+            enArray: [],
+            esArray: [],
+            enTypos: {},
+            esTypos: {}
         };
 
-        const LEXICON_ARRAY = Array.from(CORE_LEXICON);
-
         function levenshteinDistance(a, b) {
-            if (Math.abs(a.length - b.length) > 3) return 99;
+            if (Math.abs(a.length - b.length) > 2) return 99;
             const matrix = Array.from({ length: a.length + 1 }, (_, i) => [i]);
             for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
             for (let i = 1; i <= a.length; i++) {
@@ -992,66 +846,178 @@
             return suggestion;
         }
 
-        function evaluateWordSpelling(rawWord) {
-            const lower = rawWord.toLowerCase();
-            if (lower.length <= 1) return null;
-            if (/\d/.test(lower)) return null; // Ignore numbers/alphanumerics
+        function isKnownEnglishWord(lower) {
+            if (LEX.en.has(lower)) return true;
 
-            // Check draft-level 2-strike whitelist (ignored or repeated 2+ times intentionally)
-            if ((draftIntentionalWords[lower] || 0) >= 2) return null;
-
-            // Direct hit in known valid lexicon
-            if (CORE_LEXICON.has(lower)) return null;
-
-            // Direct hit in common typo lookup
-            if (COMMON_TYPO_MAP[lower]) {
-                return matchCasePattern(rawWord, COMMON_TYPO_MAP[lower]);
-            }
-
-            // Morphological suffix fallback (plurals, -ing, -ed, -ly)
-            const stems = [
-                lower.replace(/s$/, ''),
-                lower.replace(/es$/, ''),
-                lower.replace(/ed$/, ''),
-                lower.replace(/ed$/, 'e'),
-                lower.replace(/ing$/, ''),
-                lower.replace(/ing$/, 'e'),
-                lower.replace(/ly$/, '')
-            ];
-            for (const s of stems) {
-                if (s.length >= 2 && CORE_LEXICON.has(s)) return null;
-            }
-
-            // Fuzzy Levenshtein search for closest word in lexicon
-            let bestCandidate = null;
-            let bestDist = 3;
-            for (let i = 0; i < LEXICON_ARRAY.length; i++) {
-                const candidate = LEXICON_ARRAY[i];
-                if (Math.abs(candidate.length - lower.length) > 2) continue;
-                const dist = levenshteinDistance(lower, candidate);
-                if (dist < bestDist) {
-                    bestDist = dist;
-                    bestCandidate = candidate;
-                    if (dist === 1 && candidate[0] === lower[0]) break;
+            // Contractions
+            if (/^[a-z]+'(s|t|re|ve|ll|d|m)$/.test(lower)) {
+                const base = lower.split("'")[0];
+                if (LEX.en.has(base) || ["can","don","won","isn","aren","wasn","weren","hasn","haven","hadn","doesn","didn","wouldn","couldn","shouldn","ain"].includes(base)) {
+                    return true;
                 }
             }
 
-            if (bestCandidate) {
-                return matchCasePattern(rawWord, bestCandidate);
+            // English morphological inflections
+            const rules = [
+                [/ies$/, 'y'],
+                [/ied$/, 'y'],
+                [/s$/, ''],
+                [/es$/, ''],
+                [/ed$/, ''],
+                [/ed$/, 'e'],
+                [/ing$/, ''],
+                [/ing$/, 'e'],
+                [/er$/, ''],
+                [/er$/, 'e'],
+                [/est$/, ''],
+                [/est$/, 'e'],
+                [/ly$/, ''],
+                [/ness$/, ''],
+                [/ment$/, ''],
+                [/less$/, ''],
+                [/ful$/, ''],
+                [/able$/, ''],
+                [/able$/, 'e'],
+                [/tion$/, 'te'],
+                [/ation$/, 'e']
+            ];
+            for (const [regex, rep] of rules) {
+                if (regex.test(lower)) {
+                    const stem = lower.replace(regex, rep);
+                    const undoubled = stem.replace(/([bcdfghjklmnpqrstvwxyz])\1$/, '$1');
+                    if ((stem.length >= 2 && LEX.en.has(stem)) || (undoubled.length >= 2 && LEX.en.has(undoubled))) {
+                        return true;
+                    }
+                }
             }
+            return false;
+        }
+
+        function isKnownSpanishWord(lower) {
+            if (LEX.es.has(lower)) return true;
+
+            // Spanish plural, adverb, and verb inflections
+            const rules = [
+                [/es$/, ''],
+                [/s$/, ''],
+                [/mente$/, ''],
+                [/mente$/, 'o'],
+                [/ando$/, 'ar'],
+                [/iendo$/, 'er'],
+                [/iendo$/, 'ir'],
+                [/ado$/, 'ar'],
+                [/ada$/, 'ar'],
+                [/ados$/, 'ar'],
+                [/adas$/, 'ar'],
+                [/ido$/, 'er'],
+                [/ido$/, 'ir'],
+                [/ida$/, 'er'],
+                [/ida$/, 'ir'],
+                [/ción$/, 'r'],
+                [/ciones$/, 'r'],
+                [/dad$/, ''],
+                [/dades$/, '']
+            ];
+            for (const [regex, rep] of rules) {
+                if (regex.test(lower)) {
+                    const stem = lower.replace(regex, rep);
+                    if (stem.length >= 3 && LEX.es.has(stem)) return true;
+                }
+            }
+            return false;
+        }
+
+        // Detects whether the current line/context is predominantly English or Spanish
+        function detectContextLanguage(lineText, fullDraftText) {
+            const tokenize = (txt) => (txt.toLowerCase().match(/[a-záéíóúüñ]+/g) || []);
+            const lineTokens = tokenize(lineText);
+
+            let enScore = 0;
+            let esScore = 0;
+
+            for (const t of lineTokens) {
+                if (/[áéíóúüñ]/.test(t)) esScore += 3;
+                if (LEX.enMarkers.has(t)) enScore += 2;
+                if (LEX.esMarkers.has(t)) esScore += 2;
+                if (isKnownEnglishWord(t) && !isKnownSpanishWord(t)) enScore += 1;
+                if (isKnownSpanishWord(t) && !isKnownEnglishWord(t)) esScore += 1;
+            }
+
+            if (enScore === 0 && esScore === 0 && fullDraftText) {
+                const draftTokens = tokenize(fullDraftText).slice(0, 80);
+                for (const t of draftTokens) {
+                    if (/[áéíóúüñ]/.test(t)) esScore += 3;
+                    if (LEX.enMarkers.has(t)) enScore += 2;
+                    if (LEX.esMarkers.has(t)) esScore += 2;
+                }
+            }
+
+            return esScore > enScore ? 'es' : 'en';
+        }
+
+        function evaluateWordSpelling(rawWord, lineText = '', fullDraftText = '') {
+            const lower = rawWord.toLowerCase();
+            if (lower.length <= 2) return null;
+            if (/\d/.test(lower)) return null;
+
+            // 1. Respect draft-level 2-strike whitelist (ignored or intentionally repeated 2+ times)
+            if ((draftIntentionalWords[lower] || 0) >= 2) return null;
+
+            // 2. Valid in either English or Spanish (supports bilingual code-switching & mid-bar Spanish phrases)
+            if (isKnownEnglishWord(lower) || isKnownSpanishWord(lower)) return null;
+
+            // 3. Route correction strictly to the active language of the line
+            const lang = detectContextLanguage(lineText, fullDraftText);
+
+            if (lang === 'en') {
+                if (LEX.enTypos[lower]) {
+                    return matchCasePattern(rawWord, LEX.enTypos[lower]);
+                }
+                if (lower.length >= 4) {
+                    let best = null;
+                    for (let i = 0; i < LEX.enArray.length; i++) {
+                        const cand = LEX.enArray[i];
+                        if (Math.abs(cand.length - lower.length) > 1) continue;
+                        if (cand[0] !== lower[0]) continue;
+                        if (levenshteinDistance(lower, cand) === 1) {
+                            best = cand;
+                            break;
+                        }
+                    }
+                    if (best) return matchCasePattern(rawWord, best);
+                }
+            } else {
+                if (LEX.esTypos[lower]) {
+                    return matchCasePattern(rawWord, LEX.esTypos[lower]);
+                }
+                if (lower.length >= 4) {
+                    let best = null;
+                    for (let i = 0; i < LEX.esArray.length; i++) {
+                        const cand = LEX.esArray[i];
+                        if (Math.abs(cand.length - lower.length) > 1) continue;
+                        if (cand[0] !== lower[0]) continue;
+                        if (levenshteinDistance(lower, cand) === 1) {
+                            best = cand;
+                            break;
+                        }
+                    }
+                    if (best) return matchCasePattern(rawWord, best);
+                }
+            }
+
             return null;
         }
 
         /* =====================================================================
-           DOM SPELLCHECK SCANNER (Preserves Caret & Existing Span Styling)
+           DOM SPELLCHECK SCANNER (Unwraps First to Prevent Split-Word Underlines)
            ===================================================================== */
         function runNativeSpellcheck(targetRoot) {
             if (!targetRoot) return;
-            if (currentMode === 'Code') return; // Keep code syntax highlighting untouched
+            if (currentMode === 'Code') return;
 
-            // First, count occurrences of every flagged/unflagged non-lexicon word in the draft
-            // If the user typed the exact same custom spelling 2+ times, whitelist it automatically
             const fullText = targetRoot.innerText || '';
+
+            // Auto-whitelist any custom spelling repeated 2+ times in the same draft
             const allTokens = fullText.match(/[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ']+/g) || [];
             const occurrenceMap = {};
             for (const tok of allTokens) {
@@ -1059,36 +1025,36 @@
                 occurrenceMap[lw] = (occurrenceMap[lw] || 0) + 1;
             }
             for (const [lw, count] of Object.entries(occurrenceMap)) {
-                if (count >= 2 && !CORE_LEXICON.has(lw) && !COMMON_TYPO_MAP[lw]) {
+                if (count >= 2 && !isKnownEnglishWord(lw) && !isKnownSpanishWord(lw) && !LEX.enTypos[lw] && !LEX.esTypos[lw]) {
                     draftIntentionalWords[lw] = Math.max(draftIntentionalWords[lw] || 0, count);
                 }
             }
 
-            // Clean up any existing .spell-error spans whose words are now valid or whitelisted
-            targetRoot.querySelectorAll('.spell-error').forEach(span => {
-                const wordText = span.textContent.trim();
-                const suggestion = evaluateWordSpelling(wordText);
-                if (!suggestion) {
-                    const textNode = document.createTextNode(span.textContent);
-                    span.parentNode.replaceChild(textNode, span);
-                } else {
-                    span.setAttribute('data-suggestion', suggestion);
-                }
-            });
-
-            // Save current caret position so wrapping words never jumps the user's cursor
+            // Save caret position before normalizing spans
             const isFocusedInside = targetRoot.contains(document.activeElement) || document.activeElement === targetRoot;
             const savedOffset = isFocusedInside ? getCaretCharacterOffsetWithin(targetRoot) : null;
 
-            // Walk text nodes and wrap misspelled completed words
+            // Unwrap existing .spell-error spans and normalize adjacent text nodes
+            targetRoot.querySelectorAll('.spell-error').forEach(span => {
+                span.replaceWith(document.createTextNode(span.textContent));
+            });
+            targetRoot.normalize();
+
+            if (savedOffset !== null) {
+                setCaretPositionWithin(targetRoot, savedOffset);
+            }
+
+            // Determine active word at caret so we never underline a word mid-typing
+            const sel = window.getSelection();
+            const activeNode = sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+            const activeOffset = sel.rangeCount ? sel.getRangeAt(0).startOffset : 0;
+
             const walker = document.createTreeWalker(targetRoot, NodeFilter.SHOW_TEXT, {
                 acceptNode(node) {
                     if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
                     const parent = node.parentElement;
                     if (!parent) return NodeFilter.FILTER_REJECT;
-                    if (parent.closest('.spell-error') || parent.closest('.section-tag')) {
-                        return NodeFilter.FILTER_REJECT;
-                    }
+                    if (parent.closest('.section-tag')) return NodeFilter.FILTER_REJECT;
                     return NodeFilter.FILTER_ACCEPT;
                 }
             });
@@ -1099,14 +1065,11 @@
                 textNodes.push(current);
             }
 
-            // Only check words followed by whitespace/punctuation (or in non-focused nodes)
-            // so we don't underline a word mid-typing before the user finishes it
-            const sel = window.getSelection();
-            const activeNode = sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
-            const activeOffset = sel.rangeCount ? sel.getRangeAt(0).startOffset : 0;
-
             for (const textNode of textNodes) {
                 const text = textNode.nodeValue;
+                const parentBlock = textNode.parentElement ? (textNode.parentElement.closest('div') || targetRoot) : targetRoot;
+                const lineText = parentBlock.innerText || text;
+
                 const wordRegex = /[a-zA-ZáéíóúüñÁÉÍÓÚÜÑ']+/g;
                 let match;
                 let lastIndex = 0;
@@ -1118,9 +1081,8 @@
                     const start = match.index;
                     const end = start + word.length;
 
-                    // Skip word currently being actively typed right at the caret
-                    const isCaretInsideWord = (textNode === activeNode && activeOffset >= start && activeOffset <= end);
-                    const suggestion = isCaretInsideWord ? null : evaluateWordSpelling(word);
+                    const isCaretInsideOrTouchingWord = (textNode === activeNode && activeOffset >= start && activeOffset <= end);
+                    const suggestion = isCaretInsideOrTouchingWord ? null : evaluateWordSpelling(word, lineText, fullText);
 
                     if (suggestion) {
                         if (start > lastIndex) {
@@ -1154,7 +1116,7 @@
             spellcheckTimeout = setTimeout(() => {
                 runNativeSpellcheck(targetRoot);
                 if (currentMode === 'Lyrics') updateLyricsTelemetry();
-            }, 420);
+            }, 450);
         }
 
         function stripSpellcheckMarkup(htmlString) {
@@ -1474,7 +1436,7 @@
 
             activeDraftId = null; 
             currentMode = targetMode;
-            draftIntentionalWords = {}; // Fresh per-draft intentional spelling memory
+            draftIntentionalWords = {};
 
             executeCanvasResetLayout(targetMode);
         }
@@ -2005,7 +1967,6 @@
         function setupSpellcheckMenu() {
             const targetCanvas = document.getElementById('editorContainer');
 
-            // Intercept right-click on any wavy-underlined word BEFORE the highlight menu
             targetCanvas.addEventListener('contextmenu', (e) => {
                 const spellSpan = e.target.closest('.spell-error');
                 if (spellSpan) {
@@ -2020,7 +1981,6 @@
                     const suggestion = spellSpan.getAttribute('data-suggestion') || spellSpan.textContent;
                     spellPopupSuggestion.textContent = suggestion;
 
-                    // Position popup neatly right below the underlined word, matching Google Docs layout
                     const wordRect = spellSpan.getBoundingClientRect();
                     spellcheckPopup.style.display = 'block';
                     const popupWidth = spellcheckPopup.offsetWidth || 195;
@@ -2030,7 +1990,6 @@
                 }
             }, true);
 
-            // Option 1: Accept suggested spelling fix
             spellPopupSuggestion.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (!activeSpellTarget) return;
@@ -2040,7 +1999,6 @@
                 const replacementText = document.createTextNode(correctedWord);
                 activeSpellTarget.parentNode.replaceChild(replacementText, activeSpellTarget);
 
-                // Place caret right at the end of the corrected word
                 const sel = window.getSelection();
                 const range = document.createRange();
                 range.setStart(replacementText, correctedWord.length);
@@ -2054,7 +2012,6 @@
                 triggerAutosave();
             });
 
-            // Option 2: Ignore this spelling (and remember 2-strike intentional rule for this draft)
             spellPopupIgnore.addEventListener('click', (e) => {
                 e.stopPropagation();
                 if (!activeSpellTarget) return;
@@ -2063,16 +2020,13 @@
                 const lowerKey = rawWord.toLowerCase();
                 const parentContainer = activeSpellTarget.closest('#editor') || activeSpellTarget.closest('.av-cell');
 
-                // Increment intentional ignore counter for this draft
                 draftIntentionalWords[lowerKey] = (draftIntentionalWords[lowerKey] || 0) + 1;
 
-                // Remove wavy underline from this instance
                 const cleanText = document.createTextNode(activeSpellTarget.textContent);
                 activeSpellTarget.parentNode.replaceChild(cleanText, activeSpellTarget);
 
                 closeSpellcheckPopup();
 
-                // If ignored/used at least 2 times in this draft, remove underlines from all matching occurrences
                 if (draftIntentionalWords[lowerKey] >= 2 && parentContainer) {
                     runNativeSpellcheck(parentContainer);
                 }
