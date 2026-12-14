@@ -66,6 +66,9 @@ function switchMode(newMode, skipLoad = false) {
     }
 
     currentMode = newMode;
+    if (typeof setModeBodyClass === 'function') {
+        setModeBodyClass();
+    }
     updateHeaderModeIndicator();
 
     editor.className = 'editor-paper';
