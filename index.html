@@ -565,16 +565,16 @@
             color: #ffffff;
         }
 
-        /* Lyrics-Only Smooth Right Drawer + Toggle Tab */
+        /* Lyrics-Only Smooth Right Drawer + Toggle Icon */
         .lyrics-drawer-wrap {
-            display: none;
+            display: none !important;
             position: relative;
             z-index: 15;
             flex-shrink: 0;
         }
 
-        .lyrics-drawer-wrap.visible {
-            display: flex;
+        body.mode-lyrics-active .lyrics-drawer-wrap {
+            display: flex !important;
         }
 
         .lyrics-drawer-toggle-tab {
@@ -1314,6 +1314,10 @@
         let activeSpellTarget = null;
         let activeSpellWord = '';
 
+        function setModeBodyClass() {
+            document.body.classList.toggle('mode-lyrics-active', currentMode === 'Lyrics');
+        }
+
         function updateHeaderModeIndicator() {
             if (!modeIndicator) return;
             modeIndicator.textContent = currentMode;
@@ -1332,17 +1336,15 @@
         }
 
         function syncLyricsModeUI() {
+            setModeBodyClass();
             if (!lyricsDrawerWrap) return;
             if (currentMode === 'Lyrics') {
-                lyricsDrawerWrap.classList.add('visible');
                 if (typeof syncLyricsScratchpadUI === 'function') {
                     syncLyricsScratchpadUI();
                 }
                 if (typeof renderLyricsSongMap === 'function') {
                     renderLyricsSongMap();
                 }
-            } else {
-                lyricsDrawerWrap.classList.remove('visible');
             }
         }
 
