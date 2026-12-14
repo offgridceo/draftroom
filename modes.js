@@ -86,6 +86,7 @@ function switchMode(newMode, skipLoad = false) {
     }
 
     if (newMode === 'Lyrics') {
+        ensureLyricsLineWrappers();
         renumberVerseHeaders();
         updateLyricsTelemetry();
         renderLyricsSongMap();
@@ -621,41 +622,46 @@ function ensureLyricsLineWrappers() {
     if (currentMode !== 'Lyrics') return;
     if (editor.childNodes.length === 0) return;
 
-    const hasTopLevelTextOrBr = Array.from(editor.childNodes).some(
-        n => n.nodeType === Node.TEXT_NODE && n.textContent.replace(/\u200B/g, '').trim() !== '' || n.nodeName === 'BR'
-    );
+    const hasUnwrappedContent = Array.from(editor.childNodes).some(node => {
+        if (node.nodeName === 'DIV') return false;
+        if (node.nodeName === 'BR') return true;
+        if (node.nodeType === Node.TEXT_NODE) {
+            return node.textContent.replace(/\u200B/g, '').trim() !== '';
+        }
+        return true;
+    });
 
-    if (!hasTopLevelTextOrBr) return;
+    if (!hasUnwrappedContent) return;
 
-    const sel = window.getSelection();
     const hadFocus = document.activeElement === editor;
-
     const lines = [];
-    let currentLineHtml = '';
+    let bufferHtml = '';
 
     Array.from(editor.childNodes).forEach(node => {
-        if (node.nodeName === 'BR') {
-            lines.push(currentLineHtml);
-            currentLineHtml = '';
-        } else if (node.nodeName === 'DIV') {
-            if (currentLineHtml.trim() !== '') {
-                lines.push(currentLineHtml);
-                currentLineHtml = '';
+        if (node.nodeName === 'DIV') {
+            if (bufferHtml.replace(/<br\s*\/?>|\u200B/gi, '').trim() !== '') {
+                lines.push(bufferHtml);
+                bufferHtml = '';
             }
             lines.push(node.innerHTML);
+        } else if (node.nodeName === 'BR') {
+            lines.push(bufferHtml);
+            bufferHtml = '';
         } else {
-            currentLineHtml += node.nodeType === Node.TEXT_NODE ? node.textContent : node.outerHTML;
+            bufferHtml += node.nodeType === Node.TEXT_NODE ? node.textContent : node.outerHTML;
         }
     });
-    if (currentLineHtml !== '') {
-        lines.push(currentLineHtml);
+
+    if (bufferHtml.replace(/<br\s*\/?>|\u200B/gi, '').trim() !== '') {
+        lines.push(bufferHtml);
     }
 
     if (lines.length > 0) {
         editor.innerHTML = lines.map(html => `<div>${html || '<br>'}</div>`).join('');
-        if (hadFocus && sel) {
+        if (hadFocus) {
+            const sel = window.getSelection();
             const lastDiv = editor.lastElementChild;
-            if (lastDiv) {
+            if (sel && lastDiv) {
                 const range = document.createRange();
                 range.selectNodeContents(lastDiv);
                 range.collapse(false);
@@ -670,7 +676,7 @@ function updateLyricsTelemetry() {
     if (currentMode !== 'Lyrics') return;
     ensureLyricsLineWrappers();
     const lines = Array.from(editor.children).filter(el => el.tagName === 'DIV');
-    let barCounter = 0;
+    let lineCounter = 0;
 
     lines.forEach(div => {
         const text = div.innerText.replace(/\u200B/g, '').trim();
@@ -679,15 +685,12 @@ function updateLyricsTelemetry() {
         if (!text || isSectionHeader) {
             div.removeAttribute('data-bar-num');
             div.removeAttribute('data-bar-meta');
-            if (isSectionHeader) {
-                barCounter = 0;
-            }
             return;
         }
 
-        barCounter++;
+        lineCounter++;
         const { wordCount, syllableCount } = getLineWordAndSyllableStats(text);
-        div.setAttribute('data-bar-num', String(barCounter).padStart(2, '0'));
+        div.setAttribute('data-bar-num', String(lineCounter).padStart(2, '0'));
         div.setAttribute('data-bar-meta', `(W:${wordCount}, S:${syllableCount})`);
     });
 }
