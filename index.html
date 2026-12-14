@@ -319,6 +319,11 @@
             background-color: var(--border-color);
             border-color: #3a3a45;
         }
+        .rt-btn.toggled-on {
+            background-color: rgba(59, 130, 246, 0.22);
+            border-color: var(--accent-color);
+            color: #ffffff;
+        }
         .rt-divider {
             width: 1px;
             height: 18px;
@@ -618,7 +623,7 @@
     <!-- Floating Horizontal Rich-Text Context Toolbar -->
     <div class="rich-context-bar" id="richContextBar">
         <button class="rt-btn" id="rtStyleBtn" data-tip="Text styles" style="font-size: 0.78rem; font-weight: 500; padding: 0 9px;">
-            <span>Normal text</span>
+            <span id="rtStyleLabel">Normal text</span>
             <span style="font-size: 0.65rem; opacity: 0.75;">▾</span>
         </button>
         <div class="rt-divider"></div>
@@ -709,6 +714,7 @@
         const richContextBar = document.getElementById('richContextBar');
         const rtTooltip = document.getElementById('rtTooltip');
         const rtStyleBtn = document.getElementById('rtStyleBtn');
+        const rtStyleLabel = document.getElementById('rtStyleLabel');
         const rtBoldBtn = document.getElementById('rtBoldBtn');
         const rtItalicBtn = document.getElementById('rtItalicBtn');
         const rtUnderlineBtn = document.getElementById('rtUnderlineBtn');
@@ -726,7 +732,6 @@
         const rtNativeColorInput = document.getElementById('rtNativeColorInput');
         const rtClearRecentBtn = document.getElementById('rtClearRecentBtn');
 
-        // Compatibility alias in case spellcheck.js references contextMenu
         const contextMenu = richContextBar;
 
         let currentMode = 'Lyrics';
@@ -739,10 +744,84 @@
         let draftIntentionalWords = {};
 
         let savedSelectionRange = null;
-        let activePaletteMode = 'text'; // 'text' or 'highlight'
+        let activePaletteMode = 'text';
         const RECENT_COLORS_KEY = 'draftroom_recent_colors';
-
         const PAGE_UNIT_HEIGHT = 1084;
+
+        // =====================================================================
+        // UNDO / REDO HISTORY STACK (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
+        // =====================================================================
+        let undoStack = [];
+        let redoStack = [];
+        let isRestoringHistory = false;
+        let historyCaptureTimer = null;
+
+        function getWorkspaceSnapshot() {
+            if (currentMode === 'A/V') {
+                return JSON.stringify({ mode: 'A/V', html: stripSpellcheckMarkup(avRowsWrapper.innerHTML) });
+            }
+            return JSON.stringify({ mode: currentMode, html: stripSpellcheckMarkup(editor.innerHTML) });
+        }
+
+        function pushHistorySnapshot(force = false) {
+            if (isRestoringHistory) return;
+            const snap = getWorkspaceSnapshot();
+            if (undoStack.length > 0 && undoStack[undoStack.length - 1] === snap) return;
+            undoStack.push(snap);
+            if (undoStack.length > 100) undoStack.shift();
+            if (force) redoStack = [];
+        }
+
+        function scheduleHistorySnapshot() {
+            if (isRestoringHistory) return;
+            clearTimeout(historyCaptureTimer);
+            historyCaptureTimer = setTimeout(() => {
+                pushHistorySnapshot(true);
+            }, 350);
+        }
+
+        function performUndo() {
+            clearTimeout(historyCaptureTimer);
+            pushHistorySnapshot(false);
+            if (undoStack.length <= 1) return;
+
+            const currentSnap = undoStack.pop();
+            redoStack.push(currentSnap);
+            const prevSnap = undoStack[undoStack.length - 1];
+            applyHistorySnapshot(prevSnap);
+        }
+
+        function performRedo() {
+            clearTimeout(historyCaptureTimer);
+            if (redoStack.length === 0) return;
+
+            const nextSnap = redoStack.pop();
+            undoStack.push(nextSnap);
+            applyHistorySnapshot(nextSnap);
+        }
+
+        function applyHistorySnapshot(snapStr) {
+            try {
+                const parsed = JSON.parse(snapStr);
+                isRestoringHistory = true;
+                closeRichContextUI();
+                closeSpellcheckPopup();
+
+                if (parsed.mode === 'A/V' && currentMode === 'A/V') {
+                    avRowsWrapper.innerHTML = parsed.html;
+                    avRowsWrapper.querySelectorAll('.av-cell').forEach(c => runNativeSpellcheck(c));
+                } else if (currentMode !== 'A/V') {
+                    editor.innerHTML = parsed.html;
+                    if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                    if (currentMode === 'Code' && !isColoringCode) processSyntaxHighlighting();
+                    runNativeSpellcheck(editor);
+                    syncPaginationMetrics();
+                }
+                triggerAutosave();
+            } finally {
+                setTimeout(() => { isRestoringHistory = false; }, 30);
+            }
+        }
 
         // Exact 80-color Google Docs palette (8 rows x 10 columns)
         const GOOGLE_DOCS_PALETTE = [
@@ -759,7 +838,6 @@
         window.addEventListener('DOMContentLoaded', () => {
             try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
 
-            // Enforce crisp dark-mode canvas defaults
             document.documentElement.style.setProperty('--bg-color', '#121214');
             document.documentElement.style.setProperty('--text-color', '#e2e8f0');
             document.documentElement.style.setProperty('--panel-bg', '#1a1a1e');
@@ -775,6 +853,9 @@
             syncPaginationMetrics();
             if (currentMode === 'Lyrics') updateLyricsTelemetry();
             runNativeSpellcheck(editor);
+
+            // Capture initial baseline snapshot for Undo
+            setTimeout(() => pushHistorySnapshot(true), 120);
         });
 
         function maintainCursorBreathingRoom() {
@@ -855,6 +936,7 @@
                             selection.removeAllRanges();
                             selection.addRange(newSelectionRange);
                             
+                            pushHistorySnapshot(true);
                             triggerAutosave();
                             syncPaginationMetrics();
                             maintainCursorBreathingRoom();
@@ -885,6 +967,7 @@
                         cursorRange.collapse(true);
                         cursorSelection.removeAllRanges();
                         cursorSelection.addRange(cursorRange);
+                        pushHistorySnapshot(true);
                         triggerAutosave();
                     }
                 }
@@ -895,6 +978,7 @@
                 }
 
                 if (e.key === ' ' || e.key === 'Enter' || /^[.,!?;:]$/.test(e.key)) {
+                    pushHistorySnapshot(true);
                     setTimeout(() => {
                         runNativeSpellcheck(editor);
                         if (currentMode === 'Lyrics') updateLyricsTelemetry();
@@ -909,6 +993,7 @@
             });
 
             editor.addEventListener('input', () => {
+                scheduleHistorySnapshot();
                 triggerAutosave();
                 if (currentMode === 'Lyrics') {
                     processSlashCommands();
@@ -924,12 +1009,14 @@
 
             avContainer.addEventListener('keydown', (e) => {
                 if (e.key === ' ' || e.key === 'Enter' || /^[.,!?;:]$/.test(e.key)) {
+                    pushHistorySnapshot(true);
                     const activeCell = e.target.closest('.av-cell');
                     if (activeCell) setTimeout(() => runNativeSpellcheck(activeCell), 10);
                 }
             });
 
             avContainer.addEventListener('input', (e) => {
+                scheduleHistorySnapshot();
                 triggerAutosave();
                 const activeCell = e.target.closest('.av-cell');
                 if (activeCell) scheduleSpellcheck(activeCell);
@@ -939,9 +1026,23 @@
 
         function setupGlobalShortcuts() {
             window.addEventListener('keydown', (e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                    e.preventDefault();
-                    promptSaveDraft();
+                if (e.ctrlKey || e.metaKey) {
+                    const k = e.key.toLowerCase();
+                    if (k === 's') {
+                        e.preventDefault();
+                        promptSaveDraft();
+                        return;
+                    }
+                    if (k === 'z' && !e.shiftKey) {
+                        e.preventDefault();
+                        performUndo();
+                        return;
+                    }
+                    if (k === 'y' || (k === 'z' && e.shiftKey)) {
+                        e.preventDefault();
+                        performRedo();
+                        return;
+                    }
                 }
                 if (e.key === 'Escape') {
                     closeSpellcheckPopup();
@@ -966,7 +1067,7 @@
         }
 
         /* =====================================================================
-           ISOLATED RICH-TEXT FORMATTING ENGINE (NEVER BLEEDS INTO NEXT TYPING)
+           ISOLATED RICH-TEXT FORMATTING ENGINE (TOGGLES CLEANLY & NEVER BLEEDS)
            ===================================================================== */
         function closeRichContextUI() {
             richContextBar.style.display = 'none';
@@ -978,40 +1079,74 @@
             rtHighlightBtn.classList.remove('active');
         }
 
+        function getSelectionComputedState(range) {
+            let node = range.commonAncestorContainer;
+            if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+            if (!node) return { isBold: false, isItalic: false, isUnderline: false, styleName: 'Normal text' };
+
+            const cs = window.getComputedStyle(node);
+            const weight = parseInt(cs.fontWeight, 10);
+            const isBold = cs.fontWeight === 'bold' || (!isNaN(weight) && weight >= 600);
+            const isItalic = cs.fontStyle === 'italic';
+            const deco = cs.textDecorationLine || cs.textDecoration || '';
+            const isUnderline = deco.includes('underline');
+
+            let styleName = 'Normal text';
+            const styleEl = node.closest('[data-dr-style]');
+            if (styleEl) {
+                const map = { normal: 'Normal text', title: 'Title', subtitle: 'Subtitle', h1: 'Heading 1', h2: 'Heading 2', h3: 'Heading 3' };
+                styleName = map[styleEl.getAttribute('data-dr-style')] || 'Normal text';
+            }
+            return { isBold, isItalic, isUnderline, styleName };
+        }
+
         function applyIsolatedFormat(type, value = null) {
             if (!savedSelectionRange || savedSelectionRange.collapsed) return;
+
+            // Save pre-format state so Ctrl+Z undoes this formatting action cleanly
+            pushHistorySnapshot(true);
 
             const sel = window.getSelection();
             sel.removeAllRanges();
             sel.addRange(savedSelectionRange);
 
+            const currentState = getSelectionComputedState(savedSelectionRange);
             const extracted = savedSelectionRange.extractContents();
             const span = document.createElement('span');
             span.className = 'dr-fmt';
             span.appendChild(extracted);
 
             if (type === 'bold') {
-                span.style.fontWeight = '700';
+                span.querySelectorAll('[style*="font-weight"]').forEach(el => {
+                    if (!el.hasAttribute('data-dr-style')) el.style.fontWeight = '';
+                });
+                span.style.fontWeight = currentState.isBold ? '400' : '700';
             } else if (type === 'italic') {
-                span.style.fontStyle = 'italic';
+                span.querySelectorAll('[style*="font-style"]').forEach(el => el.style.fontStyle = '');
+                span.style.fontStyle = currentState.isItalic ? 'normal' : 'italic';
             } else if (type === 'underline') {
-                span.style.textDecoration = 'underline';
-                span.style.textUnderlineOffset = '3px';
+                span.querySelectorAll('[style*="text-decoration"]').forEach(el => el.style.textDecoration = '');
+                span.style.textDecoration = currentState.isUnderline ? 'none' : 'underline';
+                if (!currentState.isUnderline) span.style.textUnderlineOffset = '3px';
             } else if (type === 'color') {
+                span.querySelectorAll('[style*="color"]').forEach(el => el.style.color = '');
                 if (value === 'reset') {
-                    span.style.color = '';
-                    span.querySelectorAll('[style*="color"]').forEach(el => el.style.color = '');
+                    span.style.color = 'var(--text-color)';
+                    rtTextColorIndicator.style.backgroundColor = '#ffffff';
                 } else {
                     span.style.color = value;
                     rtTextColorIndicator.style.backgroundColor = value;
                     saveRecentColor(value);
                 }
             } else if (type === 'highlight') {
+                span.querySelectorAll('[style*="background"]').forEach(el => {
+                    el.style.backgroundColor = '';
+                    el.style.padding = '';
+                    el.style.borderRadius = '';
+                });
                 if (value === 'reset') {
-                    span.style.backgroundColor = '';
-                    span.style.padding = '';
-                    span.style.borderRadius = '';
-                    span.querySelectorAll('[style*="background"]').forEach(el => el.style.backgroundColor = '');
+                    span.style.backgroundColor = 'transparent';
+                    span.style.padding = '0';
                 } else {
                     span.style.backgroundColor = value;
                     span.style.padding = '1px 3px';
@@ -1020,9 +1155,17 @@
                     saveRecentColor(value);
                 }
             } else if (type === 'textStyle') {
-                span.querySelectorAll('[style*="font-size"]').forEach(el => el.style.fontSize = '');
+                // Strip any previous Title/Subtitle/Heading sizes & weights so styles replace instead of stacking
+                span.querySelectorAll('[data-dr-style], [style*="font-size"]').forEach(el => {
+                    el.removeAttribute('data-dr-style');
+                    el.style.fontSize = '';
+                    el.style.fontWeight = '';
+                    el.style.letterSpacing = '';
+                });
+                span.setAttribute('data-dr-style', value);
+
                 if (value === 'normal') {
-                    span.style.fontSize = '1em';
+                    span.style.fontSize = 'var(--font-size)';
                     span.style.fontWeight = '400';
                     span.style.color = 'var(--text-color)';
                 } else if (value === 'title') {
@@ -1061,6 +1204,7 @@
             closeRichContextUI();
             if (currentMode === 'Lyrics') updateLyricsTelemetry();
             syncPaginationMetrics();
+            pushHistorySnapshot(true);
             triggerAutosave();
         }
 
@@ -1118,7 +1262,6 @@
         function setupRichContextMenu() {
             buildGoogleDocsPalette();
 
-            // Custom Hover Tooltips on Floating Bar Buttons
             richContextBar.querySelectorAll('.rt-btn').forEach(btn => {
                 btn.addEventListener('mouseenter', () => {
                     const tipText = btn.getAttribute('data-tip');
@@ -1135,7 +1278,6 @@
                 });
             });
 
-            // Right-click on highlighted text opens the horizontal formatting bar
             editorContainer.addEventListener('contextmenu', (e) => {
                 if (e.target.closest('.spell-error')) return;
                 const sel = window.getSelection();
@@ -1145,6 +1287,13 @@
                     closeRichContextUI();
 
                     savedSelectionRange = sel.getRangeAt(0).cloneRange();
+
+                    // Reflect active state of B / I / U and current style label on the bar
+                    const state = getSelectionComputedState(savedSelectionRange);
+                    rtBoldBtn.classList.toggle('toggled-on', state.isBold);
+                    rtItalicBtn.classList.toggle('toggled-on', state.isItalic);
+                    rtUnderlineBtn.classList.toggle('toggled-on', state.isUnderline);
+                    rtStyleLabel.textContent = state.styleName;
 
                     richContextBar.style.display = 'flex';
                     const barW = richContextBar.offsetWidth || 275;
@@ -1156,7 +1305,6 @@
                 }
             });
 
-            // Direct Format Buttons (B, I, U)
             rtBoldBtn.addEventListener('mousedown', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1175,7 +1323,6 @@
                 applyIsolatedFormat('underline');
             });
 
-            // Text Style Dropdown Toggle
             rtStyleBtn.addEventListener('mousedown', (e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1204,7 +1351,6 @@
                 });
             });
 
-            // Open Palette for Text Color or Highlight Color
             function openPalettePopover(mode, anchorBtn) {
                 const sameOpen = rtPalettePopover.style.display === 'flex' && activePaletteMode === mode;
                 rtStylePopover.style.display = 'none';
@@ -1267,7 +1413,6 @@
                 renderRecentColors();
             });
 
-            // Close floating bar when clicking outside
             document.addEventListener('mousedown', (e) => {
                 if (
                     !e.target.closest('#richContextBar') &&
