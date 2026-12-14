@@ -9,6 +9,48 @@ const LEX = window.DRAFTROOM_LEXICON || {
     enTypos: {}, esTypos: {}
 };
 
+// Uncensored English & Spanish profanity, slang, contractions, and modern everyday terms
+const UNCENSORED_EXTRA_WORDS = new Set([
+    // English profanity & raw slang
+    "fuck", "fucked", "fucker", "fuckers", "fucking", "fuckin", "fucks", "motherfucker", "motherfuckers", "motherfucking",
+    "shit", "shits", "shitty", "shitting", "bullshit", "horseshit", "dipshit", "apeshit",
+    "ass", "asses", "asshole", "assholes", "dumbass", "badass", "jackass", "smartass",
+    "bitch", "bitches", "bitching", "bitchy", "sonofabitch",
+    "nigga", "niggas", "nigger", "niggers", "fag", "fags", "faggot", "faggots",
+    "dick", "dicks", "dickhead", "cock", "cocks", "cocksucker", "pussy", "pussies", "cunt", "cunts",
+    "damn", "damned", "dammit", "goddamn", "hell", "piss", "pissed", "pissing",
+    "slut", "sluts", "slutty", "whore", "whores", "hoe", "hoes", "thot", "thots",
+    "bastard", "bastards", "crap", "crappy", "douche", "douchebag", "retard", "retarded",
+    "bro", "bruh", "homie", "homies", "dawg", "yo", "nah", "yeah", "yep", "nope", "yall", "ain't", "aint",
+
+    // Spanish profanity & raw slang
+    "puto", "putos", "puta", "putas", "putazo", "putiza", "madre", "desmadre", "valemadre",
+    "cabron", "cabrón", "cabrones", "cabrona", "pendejo", "pendejos", "pendeja", "pendejada", "pendejadas",
+    "verga", "vergas", "vergazo", "alv", "alvv", "chingar", "chinga", "chingado", "chingada", "chingaderas", "chingón", "chingon",
+    "mierda", "mierdas", "culo", "culos", "culero", "culeros", "culera",
+    "joder", "jodido", "jodida", "coño", "carajo", "marica", "maricon", "maricón", "maricones", "joto", "jotos",
+    "mamon", "mamón", "mamona", "mamada", "mamadas", "mames", "no mames", "wey", "weyes", "guey", "güey", "neta", "chido", "chida",
+
+    // Common everyday & digital words not in compact base dictionaries
+    "chat", "chats", "chatted", "chatting", "friction", "billi", "billes", "demo", "demos",
+    "scam", "scams", "scammed", "scammer", "scammers", "scamming",
+    "nude", "nudes", "gullible", "polish", "polishing", "polished",
+    "vibe", "vibes", "coded", "coding", "gmail", "gmails", "screenshot", "screenshots",
+    "influencer", "influencers", "paypal", "venmo", "cashapp", "zelle", "crypto", "tiktok", "youtube", "instagram", "facebook",
+    "okay", "ok", "gonna", "wanna", "gotta", "kinda", "sorta", "idk", "tbh", "rn", "af", "asf", "lmao", "lmfao", "lol", "wtf", "stfu"
+]);
+
+// High-confidence common English & Spanish typos (always flagged)
+const EXTRA_TYPOS = {
+    "porblem": "problem", "problme": "problem", "recieve": "receive", "beleive": "believe",
+    "seperate": "separate", "definately": "definitely", "occured": "occurred", "untill": "until",
+    "wich": "which", "thier": "their", "teh": "the", "becuase": "because", "beacuse": "because",
+    "alot": "a lot", "tommorow": "tomorrow", "wierd": "weird", "freind": "friend", "freinds": "friends",
+    "busines": "business", "bussiness": "business", "markting": "marketing", "marketting": "marketing",
+    "realisticaly": "realistically", "actualy": "actually", "basicly": "basically", "probly": "probably",
+    "sells": "sales"
+};
+
 function levenshteinDistance(a, b) {
     if (Math.abs(a.length - b.length) > 2) return 99;
     const matrix = Array.from({ length: a.length + 1 }, (_, i) => [i]);
@@ -29,37 +71,51 @@ function matchCasePattern(original, suggestion) {
 }
 
 function isKnownEnglishWord(lower) {
-    if (LEX.en.has(lower)) return true;
+    if (LEX.en.has(lower) || UNCENSORED_EXTRA_WORDS.has(lower)) return true;
+
+    // Handle all standard English contractions: I'll, I'm, I've, I'd, we'll, you're, don't, etc.
     if (/^[a-z]+'(s|t|re|ve|ll|d|m)$/.test(lower)) {
         const base = lower.split("'")[0];
-        if (LEX.en.has(base) || ["can","don","won","isn","aren","wasn","weren","hasn","haven","hadn","doesn","didn","wouldn","couldn","shouldn","ain"].includes(base)) return true;
+        const validPronounsAndAux = [
+            "i", "you", "he", "she", "it", "we", "they", "who", "what", "where", "when", "why", "how",
+            "that", "there", "here", "let", "can", "don", "won", "isn", "aren", "wasn", "weren",
+            "hasn", "haven", "hadn", "doesn", "didn", "wouldn", "couldn", "shouldn", "mustn", "ain"
+        ];
+        if (LEX.en.has(base) || UNCENSORED_EXTRA_WORDS.has(base) || validPronounsAndAux.includes(base)) {
+            return true;
+        }
     }
+
     const rules = [
-        [/ies$/,'y'],[/ied$/,'y'],[/s$/,''],[/es$/,''],[/ed$/,''],[/ed$/,'e'],
-        [/ing$/,''],[/ing$/,'e'],[/er$/,''],[/er$/,'e'],[/est$/,''],[/est$/,'e'],
-        [/ly$/,''],[/ness$/,''],[/ment$/,''],[/less$/,''],[/ful$/,''],[/able$/,''],[/able$/,'e'],[/tion$/,'te'],[/ation$/,'e']
+        [/ies$/, 'y'], [/ied$/, 'y'], [/s$/, ''], [/es$/, ''], [/ed$/, ''], [/ed$/, 'e'],
+        [/ing$/, ''], [/ing$/, 'e'], [/er$/, ''], [/er$/, 'e'], [/est$/, ''], [/est$/, 'e'],
+        [/ly$/, ''], [/ness$/, ''], [/ment$/, ''], [/less$/, ''], [/ful$/, ''], [/able$/, ''], [/able$/, 'e'],
+        [/tion$/, 'te'], [/ation$/, 'e'], [/ally$/, 'al']
     ];
     for (const [regex, rep] of rules) {
         if (regex.test(lower)) {
             const stem = lower.replace(regex, rep);
             const undoubled = stem.replace(/([bcdfghjklmnpqrstvwxyz])\1$/, '$1');
-            if ((stem.length >= 2 && LEX.en.has(stem)) || (undoubled.length >= 2 && LEX.en.has(undoubled))) return true;
+            if ((stem.length >= 2 && (LEX.en.has(stem) || UNCENSORED_EXTRA_WORDS.has(stem))) ||
+                (undoubled.length >= 2 && (LEX.en.has(undoubled) || UNCENSORED_EXTRA_WORDS.has(undoubled)))) {
+                return true;
+            }
         }
     }
     return false;
 }
 
 function isKnownSpanishWord(lower) {
-    if (LEX.es.has(lower)) return true;
+    if (LEX.es.has(lower) || UNCENSORED_EXTRA_WORDS.has(lower)) return true;
     const rules = [
-        [/es$/,''],[/s$/,''],[/mente$/,''],[/mente$/,'o'],[/ando$/,'ar'],[/iendo$/,'er'],[/iendo$/,'ir'],
-        [/ado$/,'ar'],[/ada$/,'ar'],[/ados$/,'ar'],[/adas$/,'ar'],[/ido$/,'er'],[/ido$/,'ir'],[/ida$/,'er'],[/ida$/,'ir'],
-        [/ción$/,'r'],[/ciones$/,'r'],[/dad$/,''],[/dades$/,'']
+        [/es$/, ''], [/s$/, ''], [/mente$/, ''], [/mente$/, 'o'], [/ando$/, 'ar'], [/iendo$/, 'er'], [/iendo$/, 'ir'],
+        [/ado$/, 'ar'], [/ada$/, 'ar'], [/ados$/, 'ar'], [/adas$/, 'ar'], [/ido$/, 'er'], [/ido$/, 'ir'], [/ida$/, 'er'], [/ida$/, 'ir'],
+        [/ción$/, 'r'], [/ciones$/, 'r'], [/dad$/, ''], [/dades$/, '']
     ];
     for (const [regex, rep] of rules) {
         if (regex.test(lower)) {
             const stem = lower.replace(regex, rep);
-            if (stem.length >= 3 && LEX.es.has(stem)) return true;
+            if (stem.length >= 3 && (LEX.es.has(stem) || UNCENSORED_EXTRA_WORDS.has(stem))) return true;
         }
     }
     return false;
@@ -87,15 +143,22 @@ function detectContextLanguage(lineText, fullDraftText) {
 }
 
 function evaluateWordSpelling(rawWord, lineText = '', fullDraftText = '') {
+    // Ignore short words, numbers, and ALL-CAPS brand names/acronyms (META, RUMBO, GEMINI, MXN)
+    if (rawWord.length <= 2 || /\d/.test(rawWord)) return null;
+    if (rawWord === rawWord.toUpperCase() && rawWord.length >= 2) return null;
+
     const lower = rawWord.toLowerCase();
-    if (lower.length <= 2 || /\d/.test(lower)) return null;
     if ((draftIntentionalWords[lower] || 0) >= 2) return null;
     if (isKnownEnglishWord(lower) || isKnownSpanishWord(lower)) return null;
+
+    // Direct known typo map check first
+    if (EXTRA_TYPOS[lower]) return matchCasePattern(rawWord, EXTRA_TYPOS[lower]);
 
     const lang = detectContextLanguage(lineText, fullDraftText);
     if (lang === 'en') {
         if (LEX.enTypos[lower]) return matchCasePattern(rawWord, LEX.enTypos[lower]);
-        if (lower.length >= 4) {
+        // Only fuzzy-match longer words (6+ chars) to avoid false flags on valid short/medium words
+        if (lower.length >= 6) {
             for (let i = 0; i < LEX.enArray.length; i++) {
                 const cand = LEX.enArray[i];
                 if (Math.abs(cand.length - lower.length) > 1 || cand[0] !== lower[0]) continue;
@@ -104,7 +167,7 @@ function evaluateWordSpelling(rawWord, lineText = '', fullDraftText = '') {
         }
     } else {
         if (LEX.esTypos[lower]) return matchCasePattern(rawWord, LEX.esTypos[lower]);
-        if (lower.length >= 4) {
+        if (lower.length >= 6) {
             for (let i = 0; i < LEX.esArray.length; i++) {
                 const cand = LEX.esArray[i];
                 if (Math.abs(cand.length - lower.length) > 1 || cand[0] !== lower[0]) continue;
@@ -168,7 +231,7 @@ function runNativeSpellcheck(targetRoot) {
         occurrenceMap[lw] = (occurrenceMap[lw] || 0) + 1;
     }
     for (const [lw, count] of Object.entries(occurrenceMap)) {
-        if (count >= 2 && !isKnownEnglishWord(lw) && !isKnownSpanishWord(lw) && !LEX.enTypos[lw] && !LEX.esTypos[lw]) {
+        if (count >= 2 && !isKnownEnglishWord(lw) && !isKnownSpanishWord(lw) && !LEX.enTypos[lw] && !LEX.esTypos[lw] && !EXTRA_TYPOS[lw]) {
             draftIntentionalWords[lw] = Math.max(draftIntentionalWords[lw] || 0, count);
         }
     }
