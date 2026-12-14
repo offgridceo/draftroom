@@ -117,21 +117,6 @@
             outline: none;
             font-family: inherit;
         }
-        .color-picker-wrapper { display: flex; gap: 12px; align-items: center; }
-        .color-picker-wrapper input[type="color"] {
-            -webkit-appearance: none;
-            border: none;
-            width: 100%;
-            height: 38px;
-            border-radius: 4px;
-            cursor: pointer;
-            background: transparent;
-        }
-        .color-picker-wrapper input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
-        .color-picker-wrapper input[type="color"]::-webkit-color-swatch {
-            border: 1px solid var(--border-color);
-            border-radius: 4px;
-        }
         .zoom-controls { display: flex; gap: 8px; }
         .zoom-controls button {
             flex: 1;
@@ -143,6 +128,7 @@
             border-radius: 4px;
             font-family: inherit;
         }
+        .zoom-controls button:hover { background-color: var(--border-color); }
         .drafts-panel {
             position: absolute;
             top: 0;
@@ -264,6 +250,8 @@
             user-select: none;
             pointer-events: none;
         }
+
+        /* SPELLCHECK */
         .spell-error {
             text-decoration-line: underline;
             text-decoration-style: wavy;
@@ -292,6 +280,218 @@
         .spell-popup-divider { height: 1px; background-color: var(--border-color); margin: 6px 0; }
         .spell-popup-ignore { padding: 8px 16px; font-size: 0.88rem; color: var(--text-color); cursor: pointer; }
         .spell-popup-ignore:hover { background-color: var(--border-color); }
+
+        /* =====================================================================
+           FLOATING HORIZONTAL RICH-TEXT TOOLBAR & POPOVERS
+           ===================================================================== */
+        .rich-context-bar {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.75);
+            padding: 5px 6px;
+            display: none;
+            align-items: center;
+            gap: 3px;
+            z-index: 1200;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .rt-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-color);
+            height: 30px;
+            min-width: 30px;
+            padding: 0 7px;
+            border-radius: 5px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            font-size: 0.88rem;
+            transition: background 0.14s, border-color 0.14s;
+            position: relative;
+        }
+        .rt-btn:hover, .rt-btn.active {
+            background-color: var(--border-color);
+            border-color: #3a3a45;
+        }
+        .rt-divider {
+            width: 1px;
+            height: 18px;
+            background-color: var(--border-color);
+            margin: 0 3px;
+        }
+        .rt-color-icon {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1;
+            gap: 2px;
+        }
+        .rt-color-bar {
+            width: 15px;
+            height: 3px;
+            border-radius: 1px;
+            background-color: #ffffff;
+        }
+        .rt-highlight-bar {
+            width: 15px;
+            height: 3px;
+            border-radius: 1px;
+            background-color: #eab308;
+        }
+
+        /* Custom Dark Tooltip on Hover */
+        .rt-tooltip {
+            position: fixed;
+            background-color: #0e0e11;
+            border: 1px solid var(--border-color);
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.74rem;
+            font-weight: 500;
+            padding: 4px 9px;
+            border-radius: 5px;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.7);
+            pointer-events: none;
+            display: none;
+            z-index: 1300;
+            white-space: nowrap;
+        }
+
+        /* Text Style Dropdown Menu */
+        .rt-style-popover {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.8);
+            padding: 6px 0;
+            display: none;
+            flex-direction: column;
+            z-index: 1250;
+            min-width: 185px;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .rt-style-item {
+            padding: 8px 16px;
+            cursor: pointer;
+            color: var(--text-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            transition: background 0.14s;
+        }
+        .rt-style-item:hover { background-color: var(--border-color); }
+        .rt-style-item[data-style="normal"] { font-size: 0.9rem; font-weight: 400; }
+        .rt-style-item[data-style="title"] { font-size: 1.45rem; font-weight: 700; color: #ffffff; }
+        .rt-style-item[data-style="subtitle"] { font-size: 1.05rem; font-weight: 400; color: #a1a1aa; }
+        .rt-style-item[data-style="h1"] { font-size: 1.25rem; font-weight: 700; color: #ffffff; }
+        .rt-style-item[data-style="h2"] { font-size: 1.08rem; font-weight: 600; color: #e2e8f0; }
+        .rt-style-item[data-style="h3"] { font-size: 0.96rem; font-weight: 600; color: #a1a1aa; }
+
+        /* 80-Color Palette & Custom Recent Colors Popover */
+        .rt-palette-popover {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            box-shadow: 0 16px 38px rgba(0, 0, 0, 0.85);
+            padding: 12px;
+            display: none;
+            flex-direction: column;
+            gap: 10px;
+            z-index: 1250;
+            width: 248px;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .rt-palette-reset {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 8px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+            color: #a1a1aa;
+            border: 1px solid var(--border-color);
+            background-color: var(--bg-color);
+        }
+        .rt-palette-reset:hover { background-color: var(--border-color); color: #ffffff; }
+        .rt-swatch-grid {
+            display: grid;
+            grid-template-columns: repeat(10, 1fr);
+            gap: 4px;
+        }
+        .rt-swatch {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            cursor: pointer;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: transform 0.1s ease, border-color 0.1s ease;
+        }
+        .rt-swatch:hover {
+            transform: scale(1.22);
+            border-color: #ffffff;
+            z-index: 2;
+        }
+        .rt-custom-header {
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: #71717a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1px solid var(--border-color);
+            padding-top: 8px;
+        }
+        .rt-clear-recent-btn {
+            background: transparent;
+            border: none;
+            color: #71717a;
+            font-size: 0.7rem;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .rt-clear-recent-btn:hover { color: #ef4444; }
+        .rt-custom-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 24px;
+        }
+        .rt-add-custom-btn {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            border: 1px solid #52525b;
+            background-color: var(--bg-color);
+            color: #e2e8f0;
+            font-size: 0.95rem;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .rt-add-custom-btn:hover {
+            border-color: #ffffff;
+            background-color: var(--border-color);
+        }
+
+        /* CODE MODE */
         .editor-paper.mode-code { font-family: 'JetBrains Mono', monospace !important; }
         .code-keyword { color: #ff7b72; font-weight: bold; }
         .code-string { color: #a5d6ff; }
@@ -299,6 +499,8 @@
         .code-function { color: #d2a8ff; }
         .code-comment { color: #8b949e; font-style: italic; }
         .code-bracket { color: #ffa657; }
+
+        /* A/V MODE */
         .av-container { display: none; width: 100%; max-width: 950px; flex-direction: column; gap: 10px; }
         .av-row { display: flex; border: 1px solid var(--border-color); background: var(--bg-color); border-radius: 6px; }
         .av-cell { flex: 1; padding: 15px; min-height: 100px; outline: none; border-right: 1px solid var(--border-color); line-height: 1.5; }
@@ -316,21 +518,10 @@
         }
         .av-header-cell { flex: 1; padding: 10px 15px; color: #a1a1aa; }
         .add-row-btn { align-self: flex-start; margin-top: 10px; font-family: 'Space Grotesk', sans-serif; }
+
+        /* SCREENPLAY MODE */
         .editor-paper.mode-screenplay { font-family: 'Courier Prime', monospace !important; max-width: 750px; padding: 60px 80px; }
-        .custom-context-menu {
-            position: absolute;
-            background: var(--panel-bg);
-            border: 1px solid var(--border-color);
-            border-radius: 8px;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
-            padding: 6px 0;
-            display: none;
-            z-index: 1000;
-            width: 180px;
-        }
-        .menu-item { padding: 8px 16px; cursor: pointer; display: flex; align-items: center; gap: 10px; font-size: 0.9rem; font-family: 'Inter', sans-serif; color: var(--text-color); }
-        .menu-item:hover { background-color: var(--border-color); }
-        .color-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); }
+
         .section-tag {
             display: block;
             font-weight: bold;
@@ -341,9 +532,10 @@
             letter-spacing: 1px;
             font-family: 'Inter', sans-serif;
         }
+
         @media print {
             body, .editor-container, .workspace { background: white !important; color: black !important; overflow: visible !important; height: auto !important; }
-            header, .settings-sidebar, .drafts-panel, .custom-context-menu, .spellcheck-popup, .add-row-btn, .control-btn, .page-indicator-pill { display: none !important; }
+            header, .settings-sidebar, .drafts-panel, .rich-context-bar, .rt-style-popover, .rt-palette-popover, .rt-tooltip, .spellcheck-popup, .add-row-btn, .control-btn, .page-indicator-pill { display: none !important; }
             .editor-container { padding: 0 !important; background: white !important; }
             .editor-paper { box-shadow: none !important; border: none !important; background: white !important; background-image: none !important; padding: 0 !important; max-width: 100% !important; min-height: auto !important; }
             .spell-error { text-decoration: none !important; background: transparent !important; }
@@ -382,6 +574,7 @@
             <div class="drafts-list" id="draftsListContainer"></div>
         </div>
 
+        <!-- Streamlined Left Sidebar (Typography & Scaling Only) -->
         <aside class="settings-sidebar" id="sidebarPanel">
             <div class="setting-group">
                 <label>Typography</label>
@@ -397,24 +590,6 @@
                 <div class="zoom-controls">
                     <button onclick="adjustZoom(-1)">A-</button>
                     <button onclick="adjustZoom(1)">A+</button>
-                </div>
-            </div>
-            <div class="setting-group">
-                <label>Canvas Environment</label>
-                <div class="color-picker-wrapper">
-                    <input type="color" id="bgColorPicker" value="#121214" oninput="applyColorChange('bg', this.value)">
-                </div>
-            </div>
-            <div class="setting-group">
-                <label>Text Foundation</label>
-                <div class="color-picker-wrapper">
-                    <input type="color" id="textColorPicker" value="#e2e8f0" oninput="applyColorChange('text', this.value)">
-                </div>
-            </div>
-            <div class="setting-group">
-                <label>Panel Interface</label>
-                <div class="color-picker-wrapper">
-                    <input type="color" id="panelColorPicker" value="#1a1a1e" oninput="applyColorChange('panel', this.value)">
                 </div>
             </div>
         </aside>
@@ -440,14 +615,63 @@
         </div>
     </div>
 
-    <div class="custom-context-menu" id="contextMenu">
-        <div class="menu-item" onclick="applyHighlight('#ffffff')"><div class="color-dot" style="background: #ffffff;"></div> Default</div>
-        <div class="menu-item" onclick="applyHighlight('#ff4444')"><div class="color-dot" style="background: #ff4444;"></div> Structural Red</div>
-        <div class="menu-item" onclick="applyHighlight('#3b82f6')"><div class="color-dot" style="background: #3b82f6;"></div> Cadence Blue</div>
-        <div class="menu-item" onclick="applyHighlight('#eab308')"><div class="color-dot" style="background: #eab308;"></div> Chorus Gold</div>
-        <div class="menu-item" onclick="applyHighlight('#22c55e')"><div class="color-dot" style="background: #22c55e;"></div> Hook Emerald</div>
+    <!-- Floating Horizontal Rich-Text Context Toolbar -->
+    <div class="rich-context-bar" id="richContextBar">
+        <button class="rt-btn" id="rtStyleBtn" data-tip="Text styles" style="font-size: 0.78rem; font-weight: 500; padding: 0 9px;">
+            <span>Normal text</span>
+            <span style="font-size: 0.65rem; opacity: 0.75;">▾</span>
+        </button>
+        <div class="rt-divider"></div>
+        <button class="rt-btn" id="rtBoldBtn" data-tip="Bold (Ctrl+B)" style="font-weight: 800;">B</button>
+        <button class="rt-btn" id="rtItalicBtn" data-tip="Italic (Ctrl+I)" style="font-style: italic; font-family: Georgia, serif; font-size: 0.95rem;">I</button>
+        <button class="rt-btn" id="rtUnderlineBtn" data-tip="Underline (Ctrl+U)" style="text-decoration: underline;">U</button>
+        <button class="rt-btn" id="rtTextColorBtn" data-tip="Text color">
+            <span class="rt-color-icon">
+                <span style="font-weight: 700; font-size: 0.85rem;">A</span>
+                <span class="rt-color-bar" id="rtTextColorIndicator"></span>
+            </span>
+        </button>
+        <button class="rt-btn" id="rtHighlightBtn" data-tip="Highlight color">
+            <span class="rt-color-icon">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M15.24 2.75a2.25 2.25 0 0 1 3.18 0l2.83 2.83a2.25 2.25 0 0 1 0 3.18l-9.9 9.9a2.25 2.25 0 0 1-1.06.59l-4.53 1.13a.75.75 0 0 1-.91-.91l1.13-4.53c.11-.41.32-.78.59-1.06l9.67-11.13Zm2.12 1.06a.75.75 0 0 0-1.06 0l-9.67 11.13a.75.75 0 0 0-.2.35l-.82 3.3 3.3-.82a.75.75 0 0 0 .35-.2l9.9-9.9a.75.75 0 0 0 0-1.06l-1.8-2.8ZM3 20.25h18v1.5H3v-1.5Z"/>
+                </svg>
+                <span class="rt-highlight-bar" id="rtHighlightIndicator"></span>
+            </span>
+        </button>
     </div>
 
+    <!-- Hover Tooltip Pill -->
+    <div class="rt-tooltip" id="rtTooltip"></div>
+
+    <!-- Text Style Sub-Popover -->
+    <div class="rt-style-popover" id="rtStylePopover">
+        <div class="rt-style-item" data-style="normal">Normal text</div>
+        <div class="rt-style-item" data-style="title">Title</div>
+        <div class="rt-style-item" data-style="subtitle">Subtitle</div>
+        <div class="rt-style-item" data-style="h1">Heading 1</div>
+        <div class="rt-style-item" data-style="h2">Heading 2</div>
+        <div class="rt-style-item" data-style="h3">Heading 3</div>
+    </div>
+
+    <!-- 80-Color Palette & Recent Colors Sub-Popover -->
+    <div class="rt-palette-popover" id="rtPalettePopover">
+        <div class="rt-palette-reset" id="rtPaletteResetBtn">
+            <span>⊘</span>
+            <span id="rtPaletteResetLabel">Reset to default</span>
+        </div>
+        <div class="rt-swatch-grid" id="rtSwatchGrid"></div>
+        <div class="rt-custom-header">
+            <span>CUSTOM</span>
+            <button class="rt-clear-recent-btn" id="rtClearRecentBtn" title="Clear recent colors">Clear</button>
+        </div>
+        <div class="rt-custom-row" id="rtCustomRow">
+            <button class="rt-add-custom-btn" id="rtAddCustomBtn" title="Pick custom color">+</button>
+            <input type="color" id="rtNativeColorInput" style="position:absolute; opacity:0; pointer-events:none; width:1px; height:1px;">
+        </div>
+    </div>
+
+    <!-- Spellcheck Popup -->
     <div class="spellcheck-popup" id="spellcheckPopup">
         <div class="spell-popup-header">Did you mean:</div>
         <div class="spell-popup-suggestion" id="spellPopupSuggestion">misspelled</div>
@@ -472,7 +696,6 @@
         const editorContainer = document.getElementById('editorContainer');
         const avContainer = document.getElementById('avContainer');
         const avRowsWrapper = document.getElementById('avRowsWrapper');
-        const contextMenu = document.getElementById('contextMenu');
         const sidebarPanel = document.getElementById('sidebarPanel');
         const draftsPanel = document.getElementById('draftsPanel');
         const draftsListContainer = document.getElementById('draftsListContainer');
@@ -481,6 +704,30 @@
         const spellcheckPopup = document.getElementById('spellcheckPopup');
         const spellPopupSuggestion = document.getElementById('spellPopupSuggestion');
         const spellPopupIgnore = document.getElementById('spellPopupIgnore');
+
+        // Rich-Text Context Menu Elements
+        const richContextBar = document.getElementById('richContextBar');
+        const rtTooltip = document.getElementById('rtTooltip');
+        const rtStyleBtn = document.getElementById('rtStyleBtn');
+        const rtBoldBtn = document.getElementById('rtBoldBtn');
+        const rtItalicBtn = document.getElementById('rtItalicBtn');
+        const rtUnderlineBtn = document.getElementById('rtUnderlineBtn');
+        const rtTextColorBtn = document.getElementById('rtTextColorBtn');
+        const rtHighlightBtn = document.getElementById('rtHighlightBtn');
+        const rtTextColorIndicator = document.getElementById('rtTextColorIndicator');
+        const rtHighlightIndicator = document.getElementById('rtHighlightIndicator');
+        const rtStylePopover = document.getElementById('rtStylePopover');
+        const rtPalettePopover = document.getElementById('rtPalettePopover');
+        const rtPaletteResetBtn = document.getElementById('rtPaletteResetBtn');
+        const rtPaletteResetLabel = document.getElementById('rtPaletteResetLabel');
+        const rtSwatchGrid = document.getElementById('rtSwatchGrid');
+        const rtCustomRow = document.getElementById('rtCustomRow');
+        const rtAddCustomBtn = document.getElementById('rtAddCustomBtn');
+        const rtNativeColorInput = document.getElementById('rtNativeColorInput');
+        const rtClearRecentBtn = document.getElementById('rtClearRecentBtn');
+
+        // Compatibility alias in case spellcheck.js references contextMenu
+        const contextMenu = richContextBar;
 
         let currentMode = 'Lyrics';
         let currentZoom = 16;
@@ -491,16 +738,36 @@
         let activeSpellTarget = null;
         let draftIntentionalWords = {};
 
+        let savedSelectionRange = null;
+        let activePaletteMode = 'text'; // 'text' or 'highlight'
+        const RECENT_COLORS_KEY = 'draftroom_recent_colors';
+
         const PAGE_UNIT_HEIGHT = 1084;
+
+        // Exact 80-color Google Docs palette (8 rows x 10 columns)
+        const GOOGLE_DOCS_PALETTE = [
+            "#000000", "#434343", "#666666", "#999999", "#b7b7b7", "#cccccc", "#d9d9d9", "#efefef", "#f3f3f3", "#ffffff",
+            "#980000", "#ff0000", "#ff9900", "#ffff00", "#00ff00", "#00ffff", "#4a86e8", "#0000ff", "#9900ff", "#ff00ff",
+            "#e6b8af", "#f4cccc", "#fce5cd", "#fff2cc", "#d9ead3", "#d0e0e3", "#c9daf8", "#cfe2f3", "#d9d2e9", "#ead1dc",
+            "#dd7e6b", "#ea9999", "#f9cb9c", "#ffe599", "#b6d7a8", "#a2c4c9", "#a4c2f4", "#9fc5e8", "#b4a7d6", "#d5a6bd",
+            "#cc4125", "#e06666", "#f6b26b", "#ffd966", "#93c47d", "#76a5af", "#6d9eeb", "#6fa8dc", "#8e7cc3", "#c27ba0",
+            "#a61c00", "#cc0000", "#e69138", "#f1c232", "#6aa84f", "#45818e", "#3c78d8", "#3d85c6", "#674ea7", "#a64d79",
+            "#85200c", "#990000", "#b45f06", "#bf9000", "#38761d", "#134f5c", "#1155cc", "#0b5394", "#351c75", "#741b47",
+            "#5b0f00", "#660000", "#783f04", "#7f6000", "#274e13", "#0c343d", "#1c4587", "#073763", "#20124d", "#4c1130"
+        ];
 
         window.addEventListener('DOMContentLoaded', () => {
             try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
 
-            loadThemeSettings();
+            // Enforce crisp dark-mode canvas defaults
+            document.documentElement.style.setProperty('--bg-color', '#121214');
+            document.documentElement.style.setProperty('--text-color', '#e2e8f0');
+            document.documentElement.style.setProperty('--panel-bg', '#1a1a1e');
+
             loadFontSetting();
             loadContent(currentMode);
             setupEditorListeners();
-            setupContextMenu();
+            setupRichContextMenu();
             setupSpellcheckMenu();
             renderDraftsList();
             setupGlobalShortcuts();
@@ -553,9 +820,23 @@
             editorContainer.addEventListener('scroll', () => {
                 syncPaginationMetrics();
                 closeSpellcheckPopup();
+                closeRichContextUI();
             });
 
             editor.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && !e.shiftKey) {
+                    const k = e.key.toLowerCase();
+                    if (k === 'b' || k === 'i' || k === 'u') {
+                        const sel = window.getSelection();
+                        if (sel && sel.toString().trim().length > 0) {
+                            e.preventDefault();
+                            savedSelectionRange = sel.getRangeAt(0).cloneRange();
+                            applyIsolatedFormat(k === 'b' ? 'bold' : k === 'i' ? 'italic' : 'underline');
+                            return;
+                        }
+                    }
+                }
+
                 if (e.shiftKey && e.key === 'Enter') {
                     const selection = window.getSelection();
                     if (!selection.rangeCount) return;
@@ -664,6 +945,7 @@
                 }
                 if (e.key === 'Escape') {
                     closeSpellcheckPopup();
+                    closeRichContextUI();
                 }
             });
         }
@@ -683,26 +965,319 @@
             syncPaginationMetrics();
         }
 
-        function setupContextMenu() {
-            editorContainer.addEventListener('contextmenu', (e) => {
-                if (e.target.closest('.spell-error')) return;
-                if (window.getSelection().toString().trim().length > 0) {
-                    e.preventDefault();
-                    closeSpellcheckPopup();
-                    contextMenu.style.display = 'block';
-                    contextMenu.style.left = `${e.clientX}px`;
-                    contextMenu.style.top = `${e.clientY}px`;
-                }
-            });
-            document.addEventListener('click', () => { contextMenu.style.display = 'none'; });
+        /* =====================================================================
+           ISOLATED RICH-TEXT FORMATTING ENGINE (NEVER BLEEDS INTO NEXT TYPING)
+           ===================================================================== */
+        function closeRichContextUI() {
+            richContextBar.style.display = 'none';
+            rtStylePopover.style.display = 'none';
+            rtPalettePopover.style.display = 'none';
+            rtTooltip.style.display = 'none';
+            rtStyleBtn.classList.remove('active');
+            rtTextColorBtn.classList.remove('active');
+            rtHighlightBtn.classList.remove('active');
         }
 
-        function applyHighlight(colorValue) {
-            const selection = window.getSelection();
-            if (!selection.rangeCount || selection.toString().trim().length === 0) return;
-            document.execCommand('styleWithCSS', false, true);
-            document.execCommand('foreColor', false, colorValue);
+        function applyIsolatedFormat(type, value = null) {
+            if (!savedSelectionRange || savedSelectionRange.collapsed) return;
+
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(savedSelectionRange);
+
+            const extracted = savedSelectionRange.extractContents();
+            const span = document.createElement('span');
+            span.className = 'dr-fmt';
+            span.appendChild(extracted);
+
+            if (type === 'bold') {
+                span.style.fontWeight = '700';
+            } else if (type === 'italic') {
+                span.style.fontStyle = 'italic';
+            } else if (type === 'underline') {
+                span.style.textDecoration = 'underline';
+                span.style.textUnderlineOffset = '3px';
+            } else if (type === 'color') {
+                if (value === 'reset') {
+                    span.style.color = '';
+                    span.querySelectorAll('[style*="color"]').forEach(el => el.style.color = '');
+                } else {
+                    span.style.color = value;
+                    rtTextColorIndicator.style.backgroundColor = value;
+                    saveRecentColor(value);
+                }
+            } else if (type === 'highlight') {
+                if (value === 'reset') {
+                    span.style.backgroundColor = '';
+                    span.style.padding = '';
+                    span.style.borderRadius = '';
+                    span.querySelectorAll('[style*="background"]').forEach(el => el.style.backgroundColor = '');
+                } else {
+                    span.style.backgroundColor = value;
+                    span.style.padding = '1px 3px';
+                    span.style.borderRadius = '3px';
+                    rtHighlightIndicator.style.backgroundColor = value;
+                    saveRecentColor(value);
+                }
+            } else if (type === 'textStyle') {
+                span.querySelectorAll('[style*="font-size"]').forEach(el => el.style.fontSize = '');
+                if (value === 'normal') {
+                    span.style.fontSize = '1em';
+                    span.style.fontWeight = '400';
+                    span.style.color = 'var(--text-color)';
+                } else if (value === 'title') {
+                    span.style.fontSize = '2em';
+                    span.style.fontWeight = '700';
+                    span.style.letterSpacing = '-0.5px';
+                } else if (value === 'subtitle') {
+                    span.style.fontSize = '1.25em';
+                    span.style.fontWeight = '400';
+                    span.style.color = '#a1a1aa';
+                } else if (value === 'h1') {
+                    span.style.fontSize = '1.6em';
+                    span.style.fontWeight = '700';
+                } else if (value === 'h2') {
+                    span.style.fontSize = '1.32em';
+                    span.style.fontWeight = '600';
+                } else if (value === 'h3') {
+                    span.style.fontSize = '1.12em';
+                    span.style.fontWeight = '600';
+                    span.style.color = '#cbd5e1';
+                }
+            }
+
+            // Insert styled span + a clean zero-width anchor OUTSIDE the span so future typing is normal text
+            const exitAnchor = document.createTextNode('\u200B');
+            savedSelectionRange.insertNode(exitAnchor);
+            savedSelectionRange.insertNode(span);
+
+            const afterRange = document.createRange();
+            afterRange.setStart(exitAnchor, 1);
+            afterRange.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(afterRange);
+
+            savedSelectionRange = null;
+            closeRichContextUI();
+            if (currentMode === 'Lyrics') updateLyricsTelemetry();
+            syncPaginationMetrics();
             triggerAutosave();
+        }
+
+        function getRecentColors() {
+            try {
+                const list = JSON.parse(localStorage.getItem(RECENT_COLORS_KEY) || '[]');
+                return Array.isArray(list) ? list.slice(0, 5) : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function saveRecentColor(hex) {
+            if (!hex || hex === 'reset') return;
+            const normalized = hex.toLowerCase();
+            let list = getRecentColors().filter(c => c.toLowerCase() !== normalized);
+            list.unshift(normalized);
+            list = list.slice(0, 5);
+            localStorage.setItem(RECENT_COLORS_KEY, JSON.stringify(list));
+            renderRecentColors();
+        }
+
+        function renderRecentColors() {
+            rtCustomRow.querySelectorAll('.rt-recent-swatch').forEach(el => el.remove());
+            const recents = getRecentColors();
+            recents.forEach(hex => {
+                const dot = document.createElement('div');
+                dot.className = 'rt-swatch rt-recent-swatch';
+                dot.style.backgroundColor = hex;
+                dot.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    applyIsolatedFormat(activePaletteMode === 'text' ? 'color' : 'highlight', hex);
+                });
+                rtCustomRow.appendChild(dot);
+            });
+        }
+
+        function buildGoogleDocsPalette() {
+            rtSwatchGrid.innerHTML = '';
+            GOOGLE_DOCS_PALETTE.forEach(hex => {
+                const swatch = document.createElement('div');
+                swatch.className = 'rt-swatch';
+                swatch.style.backgroundColor = hex;
+                swatch.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    applyIsolatedFormat(activePaletteMode === 'text' ? 'color' : 'highlight', hex);
+                });
+                rtSwatchGrid.appendChild(swatch);
+            });
+            renderRecentColors();
+        }
+
+        function setupRichContextMenu() {
+            buildGoogleDocsPalette();
+
+            // Custom Hover Tooltips on Floating Bar Buttons
+            richContextBar.querySelectorAll('.rt-btn').forEach(btn => {
+                btn.addEventListener('mouseenter', () => {
+                    const tipText = btn.getAttribute('data-tip');
+                    if (!tipText) return;
+                    rtTooltip.textContent = tipText;
+                    rtTooltip.style.display = 'block';
+                    const rect = btn.getBoundingClientRect();
+                    const tipW = rtTooltip.offsetWidth || 80;
+                    rtTooltip.style.left = `${Math.max(8, Math.min(window.innerWidth - tipW - 8, rect.left + rect.width / 2 - tipW / 2))}px`;
+                    rtTooltip.style.top = `${rect.bottom + 6}px`;
+                });
+                btn.addEventListener('mouseleave', () => {
+                    rtTooltip.style.display = 'none';
+                });
+            });
+
+            // Right-click on highlighted text opens the horizontal formatting bar
+            editorContainer.addEventListener('contextmenu', (e) => {
+                if (e.target.closest('.spell-error')) return;
+                const sel = window.getSelection();
+                if (sel && sel.toString().trim().length > 0 && sel.rangeCount > 0) {
+                    e.preventDefault();
+                    closeSpellcheckPopup();
+                    closeRichContextUI();
+
+                    savedSelectionRange = sel.getRangeAt(0).cloneRange();
+
+                    richContextBar.style.display = 'flex';
+                    const barW = richContextBar.offsetWidth || 275;
+                    const barH = richContextBar.offsetHeight || 40;
+                    const leftPos = Math.max(12, Math.min(window.innerWidth - barW - 12, e.clientX));
+                    const topPos = e.clientY - barH - 10 > 12 ? e.clientY - barH - 10 : e.clientY + 12;
+                    richContextBar.style.left = `${leftPos}px`;
+                    richContextBar.style.top = `${topPos}px`;
+                }
+            });
+
+            // Direct Format Buttons (B, I, U)
+            rtBoldBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                applyIsolatedFormat('bold');
+            });
+
+            rtItalicBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                applyIsolatedFormat('italic');
+            });
+
+            rtUnderlineBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                applyIsolatedFormat('underline');
+            });
+
+            // Text Style Dropdown Toggle
+            rtStyleBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const isOpen = rtStylePopover.style.display === 'flex';
+                rtPalettePopover.style.display = 'none';
+                rtTextColorBtn.classList.remove('active');
+                rtHighlightBtn.classList.remove('active');
+
+                if (isOpen) {
+                    rtStylePopover.style.display = 'none';
+                    rtStyleBtn.classList.remove('active');
+                } else {
+                    rtStyleBtn.classList.add('active');
+                    rtStylePopover.style.display = 'flex';
+                    const rect = rtStyleBtn.getBoundingClientRect();
+                    rtStylePopover.style.left = `${Math.max(12, Math.min(window.innerWidth - 200, rect.left))}px`;
+                    rtStylePopover.style.top = `${rect.bottom + 6}px`;
+                }
+            });
+
+            rtStylePopover.querySelectorAll('.rt-style-item').forEach(item => {
+                item.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    applyIsolatedFormat('textStyle', item.getAttribute('data-style'));
+                });
+            });
+
+            // Open Palette for Text Color or Highlight Color
+            function openPalettePopover(mode, anchorBtn) {
+                const sameOpen = rtPalettePopover.style.display === 'flex' && activePaletteMode === mode;
+                rtStylePopover.style.display = 'none';
+                rtStyleBtn.classList.remove('active');
+                rtTextColorBtn.classList.remove('active');
+                rtHighlightBtn.classList.remove('active');
+
+                if (sameOpen) {
+                    rtPalettePopover.style.display = 'none';
+                    return;
+                }
+
+                activePaletteMode = mode;
+                anchorBtn.classList.add('active');
+                rtPaletteResetLabel.textContent = mode === 'text' ? 'Reset text color' : 'None (remove highlight)';
+                renderRecentColors();
+
+                rtPalettePopover.style.display = 'flex';
+                const rect = anchorBtn.getBoundingClientRect();
+                const popW = 248;
+                rtPalettePopover.style.left = `${Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left - 80))}px`;
+                rtPalettePopover.style.top = `${rect.bottom + 6}px`;
+            }
+
+            rtTextColorBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openPalettePopover('text', rtTextColorBtn);
+            });
+
+            rtHighlightBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                openPalettePopover('highlight', rtHighlightBtn);
+            });
+
+            rtPaletteResetBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                applyIsolatedFormat(activePaletteMode === 'text' ? 'color' : 'highlight', 'reset');
+            });
+
+            rtAddCustomBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                rtNativeColorInput.click();
+            });
+
+            rtNativeColorInput.addEventListener('input', (e) => {
+                const picked = e.target.value;
+                if (picked) {
+                    applyIsolatedFormat(activePaletteMode === 'text' ? 'color' : 'highlight', picked);
+                }
+            });
+
+            rtClearRecentBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                localStorage.removeItem(RECENT_COLORS_KEY);
+                renderRecentColors();
+            });
+
+            // Close floating bar when clicking outside
+            document.addEventListener('mousedown', (e) => {
+                if (
+                    !e.target.closest('#richContextBar') &&
+                    !e.target.closest('#rtStylePopover') &&
+                    !e.target.closest('#rtPalettePopover') &&
+                    e.target !== rtNativeColorInput
+                ) {
+                    closeRichContextUI();
+                }
+            });
         }
     </script>
 </body>
