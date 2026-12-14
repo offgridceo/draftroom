@@ -188,7 +188,7 @@
             min-height: var(--page-height);
             position: relative;
             outline: none;
-            padding: 56px 64px 120px 64px;
+            padding: 56px 64px 56px 64px;
             line-height: 1.5;
             background-color: var(--bg-color);
             border: 1px solid var(--border-color);
@@ -197,8 +197,8 @@
             background-image: repeating-linear-gradient(
                 to bottom,
                 var(--bg-color) 0px,
-                var(--bg-color) calc(var(--page-height) - 2px),
-                var(--border-color) calc(var(--page-height) - 2px),
+                var(--bg-color) calc(var(--page-height) - 1px),
+                var(--border-color) calc(var(--page-height) - 1px),
                 var(--border-color) var(--page-height),
                 var(--desk-color) var(--page-height),
                 var(--desk-color) calc(var(--page-height) + var(--page-gap) - 1px),
@@ -206,6 +206,13 @@
                 var(--border-color) calc(var(--page-height) + var(--page-gap))
             );
             background-size: 100% calc(var(--page-height) + var(--page-gap));
+        }
+        /* True Google Docs Page-Break Margin Push */
+        .editor-paper > div,
+        .editor-paper > p,
+        .editor-paper > pre,
+        .editor-paper > blockquote {
+            margin-top: var(--page-break-push, 0px);
         }
         .page-indicator-pill {
             position: fixed;
@@ -543,6 +550,7 @@
             header, .settings-sidebar, .drafts-panel, .rich-context-bar, .rt-style-popover, .rt-palette-popover, .rt-tooltip, .spellcheck-popup, .add-row-btn, .control-btn, .page-indicator-pill { display: none !important; }
             .editor-container { padding: 0 !important; background: white !important; }
             .editor-paper { box-shadow: none !important; border: none !important; background: white !important; background-image: none !important; padding: 0 !important; max-width: 100% !important; min-height: auto !important; }
+            .editor-paper > div, .editor-paper > p, .editor-paper > pre, .editor-paper > blockquote { margin-top: 0 !important; }
             .spell-error { text-decoration: none !important; background: transparent !important; }
             .editor-paper.mode-lyrics > div[data-bar-num]::before,
             .editor-paper.mode-lyrics > div[data-bar-meta]::after { display: none !important; }
@@ -746,7 +754,10 @@
         let savedSelectionRange = null;
         let activePaletteMode = 'text';
         const RECENT_COLORS_KEY = 'draftroom_recent_colors';
-        const PAGE_UNIT_HEIGHT = 1084;
+        const PAGE_HEIGHT = 1056;
+        const PAGE_GAP = 28;
+        const PAGE_UNIT_HEIGHT = PAGE_HEIGHT + PAGE_GAP; // 1084px
+        const PAGE_MARGIN_V = 56; // Top & bottom margin per page
 
         // =====================================================================
         // UNDO / REDO HISTORY STACK (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
@@ -880,6 +891,61 @@
             }
         }
 
+        // Normalize loose top-level text nodes inside #editor into <div> lines so every line
+        // can flow cleanly across physical page breaks just like Google Docs
+        function normalizeLooseEditorBlocks() {
+            const hasLooseText = Array.from(editor.childNodes).some(
+                n => n.nodeType === Node.TEXT_NODE && n.nodeValue.trim().length > 0
+            );
+            if (!hasLooseText) return;
+
+            const sel = window.getSelection();
+            let marker = null;
+            if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
+                try {
+                    const r = sel.getRangeAt(0).cloneRange();
+                    r.collapse(true);
+                    marker = document.createElement('span');
+                    marker.id = '__dr_caret_marker';
+                    r.insertNode(marker);
+                } catch (_) { marker = null; }
+            }
+
+            let curDiv = null;
+            const nodes = Array.from(editor.childNodes);
+            nodes.forEach(node => {
+                const isBlock = node.nodeType === Node.ELEMENT_NODE &&
+                    /^(DIV|P|PRE|BLOCKQUOTE|H[1-6]|UL|OL)$/.test(node.tagName);
+                if (isBlock) {
+                    curDiv = null;
+                } else if (node.nodeName === 'BR') {
+                    if (!curDiv) {
+                        const emptyDiv = document.createElement('div');
+                        emptyDiv.appendChild(document.createElement('br'));
+                        editor.insertBefore(emptyDiv, node);
+                    }
+                    node.remove();
+                    curDiv = null;
+                } else {
+                    if (!curDiv) {
+                        curDiv = document.createElement('div');
+                        editor.insertBefore(curDiv, node);
+                    }
+                    curDiv.appendChild(node);
+                }
+            });
+
+            if (marker && marker.parentNode) {
+                const restoreR = document.createRange();
+                restoreR.setStartBefore(marker);
+                restoreR.collapse(true);
+                marker.remove();
+                sel.removeAllRanges();
+                sel.addRange(restoreR);
+            }
+        }
+
+        // True Google Docs automatic page-break & bottom/top margin flow
         function syncPaginationMetrics() {
             if (currentMode === 'A/V') {
                 pageIndicatorPill.style.display = 'none';
@@ -887,9 +953,42 @@
             }
             pageIndicatorPill.style.display = 'block';
 
-            const contentHeight = editor.scrollHeight;
-            const totalPages = Math.max(1, Math.ceil((contentHeight - 40) / PAGE_UNIT_HEIGHT));
-            editor.style.minHeight = (totalPages * PAGE_UNIT_HEIGHT - 28) + 'px';
+            normalizeLooseEditorBlocks();
+
+            const blocks = Array.from(editor.children);
+            // Reset previous page-break pushes first so deletions pull lines back up cleanly
+            blocks.forEach(b => b.style.removeProperty('--page-break-push'));
+
+            const editorTop = editor.getBoundingClientRect().top;
+
+            for (let i = 0; i < blocks.length; i++) {
+                const block = blocks[i];
+                const rect = block.getBoundingClientRect();
+                const relTop = rect.top - editorTop;
+                const relBottom = rect.bottom - editorTop;
+
+                const pageIdx = Math.max(0, Math.floor(relTop / PAGE_UNIT_HEIGHT));
+                const pageSafeBottom = pageIdx * PAGE_UNIT_HEIGHT + (PAGE_HEIGHT - PAGE_MARGIN_V);
+                const nextPageSafeTop = (pageIdx + 1) * PAGE_UNIT_HEIGHT + PAGE_MARGIN_V;
+
+                // If this block crosses into the bottom margin, page gap, or top margin of the next page,
+                // push it cleanly onto the top content line of the next page
+                if (relBottom > pageSafeBottom && relTop < nextPageSafeTop) {
+                    const pushPx = Math.ceil(nextPageSafeTop - relTop);
+                    if (pushPx > 0) {
+                        block.style.setProperty('--page-break-push', pushPx + 'px');
+                    }
+                }
+            }
+
+            // Determine exact number of pages needed based on the lowest block's bottom
+            let maxRelBottom = PAGE_HEIGHT - PAGE_MARGIN_V;
+            if (blocks.length > 0) {
+                const lastRect = blocks[blocks.length - 1].getBoundingClientRect();
+                maxRelBottom = Math.max(maxRelBottom, lastRect.bottom - editorTop);
+            }
+            const totalPages = Math.max(1, Math.floor(maxRelBottom / PAGE_UNIT_HEIGHT) + 1);
+            editor.style.minHeight = (totalPages * PAGE_UNIT_HEIGHT - PAGE_GAP) + 'px';
 
             const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
             const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / PAGE_UNIT_HEIGHT) + 1));
@@ -898,7 +997,10 @@
 
         function setupEditorListeners() {
             editorContainer.addEventListener('scroll', () => {
-                syncPaginationMetrics();
+                const totalPages = Math.max(1, Math.round((editor.offsetHeight + PAGE_GAP) / PAGE_UNIT_HEIGHT));
+                const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
+                const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / PAGE_UNIT_HEIGHT) + 1));
+                pageIndicatorPill.innerText = `PAGE ${activePage} / ${totalPages}`;
                 closeSpellcheckPopup();
                 closeRichContextUI();
             });
@@ -981,6 +1083,7 @@
                     setTimeout(() => {
                         runNativeSpellcheck(editor);
                         if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                        syncPaginationMetrics();
                     }, 10);
                 }
 
@@ -1129,7 +1232,6 @@
             rootContainer.normalize();
         }
 
-        // Unwrap any outer .dr-fmt / [data-dr-style] shell wrapping the selection so a 2em Title box never lingers
         function unwrapOuterStyleShell(range, rootContainer) {
             let anc = range.commonAncestorContainer;
             if (anc.nodeType === Node.TEXT_NODE) anc = anc.parentElement;
@@ -1167,7 +1269,6 @@
 
             const currentState = getSelectionComputedState(savedSelectionRange);
 
-            // 1. Complete unwrap back to plain Normal text (eliminates tall 2em selection boxes & Backspace jumps)
             if (type === 'textStyle' && value === 'normal') {
                 unwrapOuterStyleShell(savedSelectionRange, rootContainer);
                 const extracted = savedSelectionRange.extractContents();
@@ -1195,7 +1296,6 @@
                 return;
             }
 
-            // 2. Underline toggle-off
             if (type === 'underline' && currentState.isUnderline) {
                 let anc = savedSelectionRange.commonAncestorContainer;
                 if (anc.nodeType === Node.TEXT_NODE) anc = anc.parentElement;
@@ -1232,7 +1332,6 @@
                 return;
             }
 
-            // If switching textStyle (e.g. Title -> Subtitle), unwrap any outer style shell first
             if (type === 'textStyle') {
                 unwrapOuterStyleShell(savedSelectionRange, rootContainer);
                 sel.removeAllRanges();
