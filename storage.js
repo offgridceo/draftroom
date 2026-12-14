@@ -16,6 +16,31 @@ function loadFontSetting() {
     }
 }
 
+function serializeLyricsExtras() {
+    return JSON.stringify({
+        bpm: lyricsBpmValue,
+        scratchpad: lyricsScratchpadText
+    });
+}
+
+function applyLyricsExtras(rawJson) {
+    if (!rawJson) {
+        lyricsBpmValue = 106;
+        lyricsScratchpadText = '';
+        syncLyricsScratchpadUI();
+        return;
+    }
+    try {
+        const parsed = JSON.parse(rawJson);
+        lyricsBpmValue = Math.min(300, Math.max(30, parseInt(parsed.bpm, 10) || 106));
+        lyricsScratchpadText = typeof parsed.scratchpad === 'string' ? parsed.scratchpad : '';
+    } catch (_) {
+        lyricsBpmValue = 106;
+        lyricsScratchpadText = '';
+    }
+    syncLyricsScratchpadUI();
+}
+
 function triggerAutosave() {
     clearTimeout(autosaveTimeout);
     autosaveTimeout = setTimeout(() => {
@@ -30,6 +55,9 @@ function triggerAutosave() {
             const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
             const cleanHtml = stripSpellcheckMarkup(rawHtml);
             localStorage.setItem('draftroom_autosave_' + currentMode, cleanHtml);
+            if (currentMode === 'Lyrics') {
+                localStorage.setItem('draftroom_lyrics_meta', serializeLyricsExtras());
+            }
         }
         if (activeDraftId) updateExistingDraft(activeDraftId);
     }, 800);
@@ -57,6 +85,10 @@ function loadContent(mode) {
         ensureBookChaptersInitialized();
         editor.innerHTML = '';
         return;
+    }
+
+    if (mode === 'Lyrics') {
+        applyLyricsExtras(localStorage.getItem('draftroom_lyrics_meta'));
     }
 
     if (saved !== null) {
@@ -104,6 +136,9 @@ function promptSaveDraft() {
     }
 
     const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const lyricsMetaSnapshot = currentMode === 'Lyrics'
+        ? { bpm: lyricsBpmValue, scratchpad: lyricsScratchpadText }
+        : null;
 
     if (activeDraftId) {
         const idx = drafts.findIndex(d => d.id === activeDraftId);
@@ -113,6 +148,7 @@ function promptSaveDraft() {
             drafts[idx].content = contentPayload;
             drafts[idx].updatedAt = timestamp;
             drafts[idx].intentionalWords = draftIntentionalWords;
+            if (lyricsMetaSnapshot) drafts[idx].lyricsMeta = lyricsMetaSnapshot;
             localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
             renderDraftsList();
             return;
@@ -125,7 +161,8 @@ function promptSaveDraft() {
         mode: currentMode,
         content: contentPayload,
         updatedAt: timestamp,
-        intentionalWords: draftIntentionalWords
+        intentionalWords: draftIntentionalWords,
+        lyricsMeta: lyricsMetaSnapshot
     };
     drafts.unshift(newDraft);
     activeDraftId = newDraft.id;
@@ -146,6 +183,9 @@ function updateExistingDraft(id) {
         } else {
             const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
             drafts[idx].content = stripSpellcheckMarkup(rawHtml);
+            if (currentMode === 'Lyrics') {
+                drafts[idx].lyricsMeta = { bpm: lyricsBpmValue, scratchpad: lyricsScratchpadText };
+            }
         }
         drafts[idx].mode = currentMode;
         drafts[idx].updatedAt = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -158,6 +198,7 @@ function loadSavedDraft(id) {
     const draft = getSavedDrafts().find(d => d.id === id);
     if (!draft) return;
 
+    stopMetronome();
     activeDraftId = draft.id;
     draftIntentionalWords = draft.intentionalWords || {};
 
@@ -194,7 +235,16 @@ function loadSavedDraft(id) {
         avRowsWrapper.querySelectorAll('.av-cell').forEach(c => runNativeSpellcheck(c));
     } else {
         editor.innerHTML = draft.content;
-        if (normalizedMode === 'Lyrics') updateLyricsTelemetry();
+        if (normalizedMode === 'Lyrics') {
+            if (draft.lyricsMeta) {
+                applyLyricsExtras(JSON.stringify(draft.lyricsMeta));
+            } else {
+                applyLyricsExtras(localStorage.getItem('draftroom_lyrics_meta'));
+            }
+            renumberVerseHeaders();
+            updateLyricsTelemetry();
+            if (typeof renderLyricsSongMap === 'function') renderLyricsSongMap();
+        }
         runNativeSpellcheck(editor);
     }
 
@@ -240,7 +290,6 @@ function renderDraftsList() {
    ONE-CLICK FULL WORKSPACE JSON BACKUP & RESTORE
    ========================================================================== */
 function exportJSONBackup() {
-    // Flush current live edits into localStorage first
     if (currentMode === 'Book') {
         syncCurrentChapterToState();
         localStorage.setItem('draftroom_autosave_Book', JSON.stringify({
@@ -250,10 +299,12 @@ function exportJSONBackup() {
     } else {
         const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
         localStorage.setItem('draftroom_autosave_' + currentMode, stripSpellcheckMarkup(rawHtml));
+        if (currentMode === 'Lyrics') {
+            localStorage.setItem('draftroom_lyrics_meta', serializeLyricsExtras());
+        }
     }
     if (activeDraftId) updateExistingDraft(activeDraftId);
 
-    // Collect every draftroom_* key in localStorage (saved drafts, chapters, notes, autosaves, ignored words, settings)
     const storageDump = {};
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -303,7 +354,6 @@ function handleJSONBackupImport(event) {
                 return;
             }
 
-            // Smart-merge saved drafts by ID so existing drafts update and local-only drafts stay intact
             const existingDrafts = getSavedDrafts();
             let incomingDrafts = [];
             if (incomingData['draftroom_saved_drafts']) {
@@ -322,7 +372,6 @@ function handleJSONBackupImport(event) {
             const mergedDrafts = Array.from(mergedMap.values());
             localStorage.setItem('draftroom_saved_drafts', JSON.stringify(mergedDrafts));
 
-            // Restore other draftroom_* keys (autosaves, custom dictionary/ignored words, font, recent colors)
             Object.keys(incomingData).forEach(key => {
                 if (key === 'draftroom_saved_drafts' || !key.startsWith('draftroom_')) return;
                 if (key.startsWith('draftroom_autosave_')) {
@@ -338,14 +387,15 @@ function handleJSONBackupImport(event) {
             loadFontSetting();
             renderDraftsList();
 
-            // If active editor is currently blank, load the restored autosave for the active mode
             const activeText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
             if (!activeText) {
                 loadContent(currentMode);
                 if (currentMode === 'Book') {
                     syncBookModeUI();
                 } else if (currentMode === 'Lyrics') {
+                    renumberVerseHeaders();
                     updateLyricsTelemetry();
+                    if (typeof renderLyricsSongMap === 'function') renderLyricsSongMap();
                 }
                 runNativeSpellcheck(editor);
                 syncPaginationMetrics();
