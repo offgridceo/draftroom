@@ -4,9 +4,6 @@
 
 const VALID_COMMANDS = ['/verse', '/chorus', '/hook', '/bridge', '/intro', '/outro', '/pre-chorus'];
 
-/* =====================================================================
-   LYRICS BAR COUNTER & WORD/SYLLABLE ENGINE (English + Spanish)
-   ===================================================================== */
 function countWordSyllables(word) {
     const clean = word.toLowerCase().replace(/[^a-záéíóúüñ]/g, '');
     if (!clean) return 0;
@@ -44,7 +41,10 @@ function analyzeLineMetrics(text) {
 }
 
 function normalizeLyricsLineBlocks() {
-    const childNodes = Array.from(editor.childNodes);
+    const targetEditor = document.getElementById('editor');
+    if (!targetEditor) return;
+
+    const childNodes = Array.from(targetEditor.childNodes);
     for (const node of childNodes) {
         if (node.nodeType === Node.TEXT_NODE) {
             if (node.textContent.length > 0) {
@@ -70,33 +70,84 @@ function normalizeLyricsLineBlocks() {
     }
 }
 
+let isUpdatingLyrics = false;
+
 function updateLyricsTelemetry() {
-    if (currentMode !== 'Lyrics') return;
-    normalizeLyricsLineBlocks();
+    const targetEditor = document.getElementById('editor');
+    if (!targetEditor || !targetEditor.classList.contains('mode-lyrics')) return;
+    if (isUpdatingLyrics) return;
+    isUpdatingLyrics = true;
 
-    let barIndex = 0;
-    const rows = editor.querySelectorAll(':scope > div');
+    try {
+        normalizeLyricsLineBlocks();
 
-    rows.forEach(row => {
-        if (row.querySelector('.section-tag')) {
-            row.removeAttribute('data-bar-num');
-            row.removeAttribute('data-bar-meta');
-            return;
+        let barIndex = 0;
+        const rows = targetEditor.querySelectorAll(':scope > div');
+
+        rows.forEach(row => {
+            if (row.querySelector('.section-tag')) {
+                row.removeAttribute('data-bar-num');
+                row.removeAttribute('data-bar-meta');
+                return;
+            }
+
+            const rawText = (row.textContent || '').replace(/[\u200B\u00A0\n\r]/g, '').trim();
+
+            if (rawText.length === 0) {
+                row.removeAttribute('data-bar-num');
+                row.removeAttribute('data-bar-meta');
+                return;
+            }
+
+            barIndex++;
+            const { wordCount, syllableCount } = analyzeLineMetrics(rawText);
+            const barStr = String(barIndex);
+            const metaStr = `(W:${wordCount}, S:${syllableCount})`;
+
+            if (row.getAttribute('data-bar-num') !== barStr) {
+                row.setAttribute('data-bar-num', barStr);
+            }
+            if (row.getAttribute('data-bar-meta') !== metaStr) {
+                row.setAttribute('data-bar-meta', metaStr);
+            }
+        });
+    } finally {
+        isUpdatingLyrics = false;
+    }
+}
+
+function attachLyricsEngine() {
+    const ed = document.getElementById('editor');
+    if (!ed || ed.dataset.lyricsEngineAttached) return;
+    ed.dataset.lyricsEngineAttached = 'true';
+
+    const syncNow = () => {
+        if (ed.classList.contains('mode-lyrics')) {
+            updateLyricsTelemetry();
         }
+    };
 
-        const rawText = row.innerText.replace(/[\u200B\u00A0\n\r]/g, '').trim();
+    ed.addEventListener('input', syncNow);
+    ed.addEventListener('keyup', syncNow);
 
-        if (rawText.length === 0) {
-            row.removeAttribute('data-bar-num');
-            row.removeAttribute('data-bar-meta');
-            return;
-        }
-
-        barIndex++;
-        const { wordCount, syllableCount } = analyzeLineMetrics(rawText);
-        row.setAttribute('data-bar-num', barIndex);
-        row.setAttribute('data-bar-meta', `(W:${wordCount}, S:${syllableCount})`);
+    const observer = new MutationObserver(() => {
+        if (!isUpdatingLyrics) syncNow();
     });
+    observer.observe(ed, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['data-bar-num', 'data-bar-meta']
+    });
+
+    syncNow();
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', attachLyricsEngine);
+} else {
+    attachLyricsEngine();
 }
 
 function processSlashCommands() {
@@ -130,9 +181,6 @@ function processSlashCommands() {
     }
 }
 
-/* =====================================================================
-   SCREENPLAY, A/V & CODE MODE HANDLERS
-   ===================================================================== */
 function handleScreenplayFormatting() {
     const selection = window.getSelection();
     if (!selection.rangeCount) return;
@@ -250,9 +298,6 @@ function setCaretPositionWithin(element, offset) {
     sel.addRange(range);
 }
 
-/* =====================================================================
-   NEW DRAFT & MODE SWITCHING CONTROLLERS
-   ===================================================================== */
 function triggerNewDraftFlow() {
     const rawChoice = prompt("Select dynamic blueprint layout structure type:\n1 = Lyrics\n2 = A/V\n3 = Screenplay\n4 = Random\n5 = Code", "1");
     if (rawChoice === null) return;
