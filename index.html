@@ -20,7 +20,35 @@
             --page-height: 1056px;
             --page-gap: 28px;
         }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            scrollbar-width: thin;
+            scrollbar-color: #2f2f38 transparent;
+        }
+        /* Subtle Dark Scrollbars */
+        *::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        *::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        *::-webkit-scrollbar-thumb {
+            background-color: #2a2a32;
+            border-radius: 999px;
+            border: 1px solid transparent;
+        }
+        *::-webkit-scrollbar-thumb:hover {
+            background-color: #3f3f4a;
+        }
+        *::-webkit-scrollbar-button,
+        *::-webkit-scrollbar-corner {
+            display: none;
+            background: transparent;
+        }
+
         body {
             background-color: var(--bg-color);
             color: var(--text-color);
@@ -233,7 +261,7 @@
            BOOK MODE RIGHT-SIDE VERTICAL ICON RAIL & EXPANDING DRAWER
            ===================================================================== */
         .book-right-dock {
-            display: none; /* Only visible in Book mode */
+            display: none;
             flex-shrink: 0;
             height: 100%;
             z-index: 15;
@@ -1028,7 +1056,7 @@
         // Book Mode State
         let bookChapters = [];
         let activeChapterId = null;
-        let activeBookDrawerTab = null; // null | 'chapters' | 'notes'
+        let activeBookDrawerTab = null;
 
         let savedSelectionRange = null;
         let activePaletteMode = 'text';
@@ -1171,13 +1199,11 @@
         function toggleBookDrawer(tabName) {
             if (currentMode !== 'Book') return;
 
-            // Clicking the already-active icon closes the right drawer cleanly
             if (activeBookDrawerTab === tabName) {
                 closeBookDrawer();
                 return;
             }
 
-            // Auto-close left Typography/Scaling sidebar if open so center paper shifts cleanly
             if (!sidebarPanel.classList.contains('collapsed')) {
                 sidebarPanel.classList.add('collapsed');
             }
@@ -1244,7 +1270,6 @@
             if (currentMode === 'A/V') {
                 rawText = avRowsWrapper.innerText || '';
             } else {
-                // Clone editor and remove any lyrics telemetry meta tags so only real words count
                 rawText = editor.innerText || '';
             }
             const cleaned = rawText.replace(/\u200B/g, ' ').trim();
@@ -1395,7 +1420,6 @@
                 closeRichContextUI();
             });
 
-            // Auto-convert pasted URLs into clickable hyperlinks
             editor.addEventListener('paste', (e) => {
                 const pastedText = (e.clipboardData || window.clipboardData).getData('text/plain');
                 if (!pastedText) return;
@@ -1432,7 +1456,6 @@
                 }
             });
 
-            // Allow clicking links inside contenteditable with Ctrl+Click or normal click
             editor.addEventListener('click', (e) => {
                 const link = e.target.closest('a');
                 if (link && link.href && (e.ctrlKey || e.metaKey)) {
