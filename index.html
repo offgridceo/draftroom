@@ -401,7 +401,7 @@
         .rt-style-item[data-style="h2"] { font-size: 1.08rem; font-weight: 600; color: #e2e8f0; }
         .rt-style-item[data-style="h3"] { font-size: 0.96rem; font-weight: 600; color: #a1a1aa; }
 
-        /* 80-Color Palette & Custom Recent Colors Popover */
+        /* 80-Color Palette & Recent Colors Popover */
         .rt-palette-popover {
             position: fixed;
             background-color: var(--panel-bg);
@@ -1117,18 +1117,38 @@
                     el.remove();
                     return;
                 }
-                // Strip padding/background if transparent so lines never shift horizontally
                 if (!el.style.backgroundColor || el.style.backgroundColor === 'transparent') {
                     el.style.backgroundColor = '';
                     el.style.padding = '';
                     el.style.borderRadius = '';
                 }
-                // If span has zero inline styles left, unwrap it cleanly
                 if (!el.getAttribute('style') || el.getAttribute('style').trim() === '') {
                     el.replaceWith(...el.childNodes);
                 }
             });
             rootContainer.normalize();
+        }
+
+        // Unwrap any outer .dr-fmt / [data-dr-style] shell wrapping the selection so a 2em Title box never lingers
+        function unwrapOuterStyleShell(range, rootContainer) {
+            let anc = range.commonAncestorContainer;
+            if (anc.nodeType === Node.TEXT_NODE) anc = anc.parentElement;
+            while (anc && anc !== rootContainer) {
+                const parent = anc.parentElement;
+                if (anc.matches && anc.matches('.dr-fmt, [data-dr-style]')) {
+                    const plainNodes = [...anc.childNodes];
+                    const first = plainNodes[0];
+                    const last = plainNodes[plainNodes.length - 1];
+                    anc.replaceWith(...plainNodes);
+                    if (first && last) {
+                        const newR = document.createRange();
+                        newR.setStartBefore(first);
+                        newR.setEndAfter(last);
+                        savedSelectionRange = newR;
+                    }
+                }
+                anc = parent;
+            }
         }
 
         function applyIsolatedFormat(type, value = null) {
@@ -1147,8 +1167,35 @@
 
             const currentState = getSelectionComputedState(savedSelectionRange);
 
-            // Special handling for Underline removal: CSS text-decoration on an ancestor CANNOT be overridden
-            // by a child span, so we split/unwrap any underlined ancestor around the selection first.
+            // 1. Complete unwrap back to plain Normal text (eliminates tall 2em selection boxes & Backspace jumps)
+            if (type === 'textStyle' && value === 'normal') {
+                unwrapOuterStyleShell(savedSelectionRange, rootContainer);
+                const extracted = savedSelectionRange.extractContents();
+                const walker = document.createTreeWalker(extracted, NodeFilter.SHOW_TEXT);
+                let tn;
+                while ((tn = walker.nextNode())) {
+                    tn.nodeValue = tn.nodeValue.replace(/\u200B/g, '');
+                }
+                const plainText = document.createTextNode(extracted.textContent);
+                savedSelectionRange.insertNode(plainText);
+
+                const afterRange = document.createRange();
+                afterRange.setStart(plainText, plainText.length);
+                afterRange.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(afterRange);
+
+                cleanupEmptyFormatSpans(rootContainer);
+                savedSelectionRange = null;
+                closeRichContextUI();
+                if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                syncPaginationMetrics();
+                pushHistorySnapshot(true);
+                triggerAutosave();
+                return;
+            }
+
+            // 2. Underline toggle-off
             if (type === 'underline' && currentState.isUnderline) {
                 let anc = savedSelectionRange.commonAncestorContainer;
                 if (anc.nodeType === Node.TEXT_NODE) anc = anc.parentElement;
@@ -1185,8 +1232,14 @@
                 return;
             }
 
+            // If switching textStyle (e.g. Title -> Subtitle), unwrap any outer style shell first
+            if (type === 'textStyle') {
+                unwrapOuterStyleShell(savedSelectionRange, rootContainer);
+                sel.removeAllRanges();
+                sel.addRange(savedSelectionRange);
+            }
+
             const extracted = savedSelectionRange.extractContents();
-            // Strip any stale zero-width spaces from inside extracted content so they never stack
             const walker = document.createTreeWalker(extracted, NodeFilter.SHOW_TEXT);
             let tn;
             while ((tn = walker.nextNode())) {
@@ -1244,11 +1297,7 @@
                 });
                 span.setAttribute('data-dr-style', value);
 
-                if (value === 'normal') {
-                    span.style.fontSize = 'var(--font-size)';
-                    span.style.fontWeight = '400';
-                    span.style.color = 'var(--text-color)';
-                } else if (value === 'title') {
+                if (value === 'title') {
                     span.style.fontSize = '2em';
                     span.style.fontWeight = '700';
                     span.style.letterSpacing = '-0.5px';
@@ -1269,7 +1318,6 @@
                 }
             }
 
-            // Insert styled span + a single clean exit anchor outside the span
             const exitAnchor = document.createTextNode('\u200B');
             savedSelectionRange.insertNode(exitAnchor);
             savedSelectionRange.insertNode(span);
