@@ -182,12 +182,31 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 20px;
+            margin-bottom: 12px;
             font-family: 'Space Grotesk', sans-serif;
             font-weight: 700;
             font-size: 1.1rem;
             border-bottom: 1px solid var(--border-color);
             padding-bottom: 10px;
+        }
+        .drafts-backup-bar {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .backup-action-btn {
+            flex: 1;
+            justify-content: center;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            padding: 7px 8px;
+            color: #a1a1aa;
+        }
+        .backup-action-btn:hover {
+            color: #ffffff;
+            border-color: var(--accent-color);
         }
         .drafts-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
         .draft-item {
@@ -839,6 +858,11 @@
             <div class="drafts-header">
                 <span>SAVED DRAFTS</span>
                 <button class="control-btn" style="padding: 4px 8px;" onclick="toggleDraftsPanel()">✕</button>
+            </div>
+            <div class="drafts-backup-bar">
+                <button class="control-btn backup-action-btn" onclick="exportJSONBackup()" title="Download full workspace .json backup">↓ Export Backup</button>
+                <button class="control-btn backup-action-btn" onclick="triggerImportJSONBackup()" title="Restore drafts from a .json backup file">↑ Import Backup</button>
+                <input type="file" id="jsonBackupFileInput" accept=".json,application/json" style="display:none;" onchange="handleJSONBackupImport(event)">
             </div>
             <div class="drafts-list" id="draftsListContainer"></div>
         </div>
