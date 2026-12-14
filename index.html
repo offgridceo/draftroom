@@ -432,8 +432,8 @@
 
         /* Lyrics Mode Bar Numbers + Muted Charcoal (W:..., S:...) */
         .editor-paper.mode-lyrics {
-            padding-left: 92px;
-            padding-right: 118px;
+            padding-left: 86px;
+            padding-right: 126px;
         }
 
         .editor-paper.mode-lyrics > div {
@@ -444,8 +444,8 @@
         .editor-paper.mode-lyrics > div[data-bar-num]::before {
             content: attr(data-bar-num);
             position: absolute;
-            left: -46px;
-            top: 0.15em;
+            left: -42px;
+            top: 0.12em;
             font-family: 'JetBrains Mono', monospace;
             font-size: 0.72rem;
             color: #52525b;
@@ -457,10 +457,10 @@
         .editor-paper.mode-lyrics > div[data-bar-meta]::after {
             content: attr(data-bar-meta);
             position: absolute;
-            right: -102px;
-            top: 0.22em;
+            right: -112px;
+            top: 0.2em;
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.7rem;
+            font-size: 0.69rem;
             color: #52525b;
             user-select: none;
             pointer-events: none;
@@ -565,28 +565,76 @@
             color: #ffffff;
         }
 
-        /* Lyrics-Only Right Side Panel (Song Map + BPM Metronome + Scratchpad) */
-        .lyrics-side-panel {
+        /* Lyrics-Only Smooth Right Drawer + Toggle Tab */
+        .lyrics-drawer-wrap {
             display: none;
-            width: 260px;
+            position: relative;
+            z-index: 15;
+            flex-shrink: 0;
+        }
+
+        .lyrics-drawer-wrap.visible {
+            display: flex;
+        }
+
+        .lyrics-drawer-toggle-tab {
+            position: absolute;
+            left: -34px;
+            top: 16px;
+            width: 34px;
+            height: 34px;
+            border-radius: 6px 0 0 6px;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-right: none;
+            color: #a1a1aa;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: color 0.15s ease, background-color 0.15s ease;
+        }
+
+        .lyrics-drawer-toggle-tab:hover {
+            background-color: #27272d;
+            color: #ffffff;
+        }
+
+        .lyrics-drawer-toggle-tab.open {
+            color: var(--section-red);
+        }
+
+        .lyrics-side-drawer {
+            width: 264px;
+            max-width: 264px;
             background-color: var(--panel-bg);
             border-left: 1px solid var(--border-color);
+            display: flex;
             flex-direction: column;
             padding: 16px;
             gap: 18px;
-            z-index: 15;
-            flex-shrink: 0;
             overflow-y: auto;
+            overflow-x: hidden;
+            transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                        padding 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                        opacity 0.2s ease;
         }
 
-        .lyrics-side-panel.visible {
-            display: flex;
+        .lyrics-side-drawer.collapsed {
+            width: 0;
+            max-width: 0;
+            padding-left: 0;
+            padding-right: 0;
+            border-left-color: transparent;
+            opacity: 0;
+            pointer-events: none;
         }
 
         .lyrics-panel-block {
             display: flex;
             flex-direction: column;
             gap: 8px;
+            min-width: 230px;
         }
 
         .lyrics-map-list {
@@ -1007,7 +1055,7 @@
         .code-bracket { color: #94a3b8; }
 
         @media print {
-            header, .left-drawer, .right-drawer, .lyrics-side-panel,
+            header, .left-drawer, .right-drawer, .lyrics-drawer-wrap,
             .word-counter-pill, .av-add-row-btn, .spellcheck-popup, .rich-context-popup {
                 display: none !important;
             }
@@ -1132,44 +1180,59 @@
             </div>
         </main>
 
-        <!-- Lyrics-Only Right Panel (Song Map + BPM Metronome & Scratchpad) -->
-        <aside class="lyrics-side-panel visible" id="lyricsSidePanel">
-            <div class="lyrics-panel-block">
-                <span class="drawer-label">Song Map</span>
-                <div class="lyrics-map-list" id="lyricsSongMapList"></div>
-            </div>
+        <!-- Lyrics-Only Smooth Right Drawer + Toggle Icon -->
+        <div class="lyrics-drawer-wrap visible" id="lyricsDrawerWrap">
+            <button
+                type="button"
+                class="lyrics-drawer-toggle-tab open"
+                id="lyricsDrawerToggleBtn"
+                title="Toggle Lyrics Drawer"
+                aria-label="Toggle Lyrics Drawer"
+            >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                    <line x1="15" y1="4" x2="15" y2="20"></line>
+                </svg>
+            </button>
 
-            <div class="lyrics-panel-block">
-                <span class="drawer-label">BPM & Scratchpad</span>
-                <div class="lyrics-bpm-card">
-                    <div class="lyrics-bpm-top">
-                        <div class="lyrics-bpm-field">
-                            <input
-                                type="number"
-                                min="30"
-                                max="300"
-                                id="lyricsBpmInput"
-                                class="lyrics-bpm-input"
-                                value="106"
-                            />
-                            <span class="lyrics-bpm-unit">BPM</span>
-                        </div>
-                        <span class="lyrics-metro-pulse" id="lyricsMetronomePulse" title="Beat Indicator"></span>
-                    </div>
-                    <button
-                        type="button"
-                        class="lyrics-metro-btn"
-                        id="lyricsMetronomeToggleBtn"
-                    >▶ Start</button>
+            <aside class="lyrics-side-drawer" id="lyricsSideDrawer">
+                <div class="lyrics-panel-block">
+                    <span class="drawer-label">Song Map</span>
+                    <div class="lyrics-map-list" id="lyricsSongMapList"></div>
                 </div>
 
-                <textarea
-                    class="lyrics-scratchpad-textarea"
-                    id="lyricsScratchpadTextarea"
-                    placeholder="End rhymes, slant rhymes, punchlines, or setups..."
-                ></textarea>
-            </div>
-        </aside>
+                <div class="lyrics-panel-block">
+                    <span class="drawer-label">BPM & Scratchpad</span>
+                    <div class="lyrics-bpm-card">
+                        <div class="lyrics-bpm-top">
+                            <div class="lyrics-bpm-field">
+                                <input
+                                    type="number"
+                                    min="30"
+                                    max="300"
+                                    id="lyricsBpmInput"
+                                    class="lyrics-bpm-input"
+                                    value="106"
+                                />
+                                <span class="lyrics-bpm-unit">BPM</span>
+                            </div>
+                            <span class="lyrics-metro-pulse" id="lyricsMetronomePulse" title="Beat Indicator"></span>
+                        </div>
+                        <button
+                            type="button"
+                            class="lyrics-metro-btn"
+                            id="lyricsMetronomeToggleBtn"
+                        >▶ Start</button>
+                    </div>
+
+                    <textarea
+                        class="lyrics-scratchpad-textarea"
+                        id="lyricsScratchpadTextarea"
+                        placeholder="End rhymes, slant rhymes, punchlines, or setups..."
+                    ></textarea>
+                </div>
+            </aside>
+        </div>
 
         <!-- Right Drawer: Saved Drafts -->
         <aside class="right-drawer closed" id="rightDrawer">
@@ -1239,7 +1302,9 @@
         const bookNotesTextarea = document.getElementById('bookNotesTextarea');
         const bookNotesChapterTag = document.getElementById('bookNotesChapterTag');
 
-        const lyricsSidePanel = document.getElementById('lyricsSidePanel');
+        const lyricsDrawerWrap = document.getElementById('lyricsDrawerWrap');
+        const lyricsDrawerToggleBtn = document.getElementById('lyricsDrawerToggleBtn');
+        const lyricsSideDrawer = document.getElementById('lyricsSideDrawer');
         const lyricsBpmInput = document.getElementById('lyricsBpmInput');
         const lyricsMetronomeToggleBtn = document.getElementById('lyricsMetronomeToggleBtn');
         const lyricsScratchpadTextarea = document.getElementById('lyricsScratchpadTextarea');
@@ -1267,9 +1332,9 @@
         }
 
         function syncLyricsModeUI() {
-            if (!lyricsSidePanel) return;
+            if (!lyricsDrawerWrap) return;
             if (currentMode === 'Lyrics') {
-                lyricsSidePanel.classList.add('visible');
+                lyricsDrawerWrap.classList.add('visible');
                 if (typeof syncLyricsScratchpadUI === 'function') {
                     syncLyricsScratchpadUI();
                 }
@@ -1277,8 +1342,14 @@
                     renderLyricsSongMap();
                 }
             } else {
-                lyricsSidePanel.classList.remove('visible');
+                lyricsDrawerWrap.classList.remove('visible');
             }
+        }
+
+        function toggleLyricsSideDrawer() {
+            if (!lyricsSideDrawer || !lyricsDrawerToggleBtn) return;
+            const isCollapsed = lyricsSideDrawer.classList.toggle('collapsed');
+            lyricsDrawerToggleBtn.classList.toggle('open', !isCollapsed);
         }
 
         function ensureTypographySelectionValid() {
@@ -1478,6 +1549,7 @@
         addChapterBtn.addEventListener('click', addBookChapter);
         bookNotesTextarea.addEventListener('input', handleBookNotesInput);
 
+        lyricsDrawerToggleBtn.addEventListener('click', toggleLyricsSideDrawer);
         lyricsBpmInput.addEventListener('input', (e) => handleLyricsBpmChange(e.target.value));
         lyricsBpmInput.addEventListener('change', (e) => handleLyricsBpmChange(e.target.value));
         lyricsMetronomeToggleBtn.addEventListener('click', toggleMetronome);
