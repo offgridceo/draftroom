@@ -1,1662 +1,417 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DRAFT ROOM</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,400;0,600;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-color: #121214;
-            --desk-color: #1c1c21;
-            --panel-bg: #1a1a1e;
-            --text-color: #e2e8f0;
-            --accent-color: #3b82f6;
-            --section-red: #ef4444;
-            --border-color: #2a2a32;
-            --font-size: 16px;
-            --font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-            --spell-error-color: #ef4444;
-            --spell-warn-color: #f59e0b;
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            background-color: var(--bg-color);
-            color: var(--text-color);
-            font-family: var(--font-family);
-            height: 100vh;
-            display: flex;
-            flex-direction: column;
-            overflow: hidden;
-            user-select: none;
-        }
-
-        /* Top Utility Header */
-        header {
-            height: 48px;
-            background-color: var(--panel-bg);
-            border-bottom: 1px solid var(--border-color);
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 0 12px;
-            z-index: 20;
-            flex-shrink: 0;
-        }
-
-        .header-left {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .icon-btn {
-            background: transparent;
-            border: 1px solid transparent;
-            color: #a1a1aa;
-            width: 32px;
-            height: 32px;
-            border-radius: 6px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: all 0.15s ease;
-            font-size: 1rem;
-        }
-
-        .icon-btn:hover, .icon-btn.active {
-            background-color: #27272d;
-            color: #ffffff;
-            border-color: #3f3f46;
-        }
-
-        .header-btn {
-            background-color: #27272d;
-            border: 1px solid #3f3f46;
-            color: #e4e4e7;
-            height: 30px;
-            padding: 0 11px;
-            border-radius: 6px;
-            font-size: 0.78rem;
-            font-weight: 500;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            transition: all 0.15s ease;
-            font-family: 'Inter', sans-serif;
-            white-space: nowrap;
-        }
-
-        .header-btn:hover {
-            background-color: #32323a;
-            border-color: #52525b;
-            color: #ffffff;
-        }
-
-        .header-btn.primary {
-            background-color: #1d4ed8;
-            border-color: #2563eb;
-            color: #ffffff;
-        }
-
-        .header-btn.primary:hover {
-            background-color: #2563eb;
-        }
-
-        .brand-title {
-            font-size: 0.9rem;
-            font-weight: 700;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            color: #f4f4f5;
-            margin-left: 4px;
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .brand-square {
-            width: 10px;
-            height: 10px;
-            border-radius: 2px;
-            background-color: var(--section-red);
-            display: inline-block;
-            flex-shrink: 0;
-        }
-
-        .mode-indicator {
-            font-size: 0.72rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            padding: 3px 8px;
-            border-radius: 4px;
-            background-color: rgba(59, 130, 246, 0.15);
-            color: #60a5fa;
-            border: 1px solid rgba(59, 130, 246, 0.3);
-        }
-
-        .header-right {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-        }
-
-        /* Main Workspace Container */
-        .workspace {
-            display: flex;
-            flex: 1;
-            overflow: hidden;
-            position: relative;
-        }
-
-        /* Left Drawer: Typography & Scaling */
-        .left-drawer {
-            width: 240px;
-            background-color: var(--panel-bg);
-            border-right: 1px solid var(--border-color);
-            display: flex;
-            flex-direction: column;
-            padding: 16px;
-            gap: 20px;
-            transition: margin-left 0.2s ease, opacity 0.2s ease;
-            z-index: 15;
-            flex-shrink: 0;
-            overflow-y: auto;
-        }
-
-        .left-drawer.closed {
-            margin-left: -240px;
-            opacity: 0;
-            pointer-events: none;
-        }
-
-        .drawer-section {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .drawer-label {
-            font-size: 0.7rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: #a1a1aa;
-        }
-
-        select.drawer-select {
-            background-color: #121214;
-            color: #e4e4e7;
-            border: 1px solid #3f3f46;
-            border-radius: 6px;
-            padding: 7px 10px;
-            font-size: 0.85rem;
-            outline: none;
-            cursor: pointer;
-            font-family: 'Inter', sans-serif;
-        }
-
-        select.drawer-select:focus {
-            border-color: var(--accent-color);
-        }
-
-        .scaling-controls {
-            display: flex;
-            gap: 8px;
-        }
-
-        .scale-btn {
-            flex: 1;
-            background-color: #121214;
-            color: #e4e4e7;
-            border: 1px solid #3f3f46;
-            border-radius: 6px;
-            padding: 7px 0;
-            font-size: 0.85rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .scale-btn:hover {
-            background-color: #27272d;
-            border-color: #52525b;
-        }
-
-        /* Book Mode Left Chapters & Per-Chapter Notes Panel */
-        .book-mode-panel {
-            display: none;
-            flex-direction: column;
-            gap: 12px;
-            border-top: 1px solid var(--border-color);
-            padding-top: 16px;
-        }
-
-        .book-mode-panel.visible {
-            display: flex;
-        }
-
-        .book-panel-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .book-add-btn {
-            background-color: #27272d;
-            border: 1px solid #3f3f46;
-            color: #e4e4e7;
-            border-radius: 5px;
-            padding: 3px 8px;
-            font-size: 0.72rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .book-add-btn:hover {
-            background-color: #1d4ed8;
-            border-color: #2563eb;
-            color: #ffffff;
-        }
-
-        .book-chapters-list {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            max-height: 210px;
-            overflow-y: auto;
-        }
-
-        .book-chapter-tab {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 6px;
-            padding: 7px 9px;
-            border-radius: 6px;
-            background-color: #121214;
-            border: 1px solid #27272d;
-            color: #a1a1aa;
-            font-size: 0.8rem;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .book-chapter-tab:hover {
-            background-color: #1f1f25;
-            color: #e4e4e7;
-        }
-
-        .book-chapter-tab.active {
-            background-color: rgba(59, 130, 246, 0.14);
-            border-color: rgba(59, 130, 246, 0.45);
-            color: #ffffff;
-            font-weight: 600;
-        }
-
-        .book-chapter-tab-left {
-            display: flex;
-            align-items: center;
-            gap: 7px;
-            min-width: 0;
-            flex: 1;
-        }
-
-        .book-chapter-title {
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .book-chapter-actions {
-            display: flex;
-            align-items: center;
-            gap: 3px;
-            opacity: 0.75;
-        }
-
-        .book-tab-icon-btn {
-            background: transparent;
-            border: none;
-            color: inherit;
-            cursor: pointer;
-            font-size: 0.72rem;
-            padding: 2px 4px;
-            border-radius: 4px;
-            line-height: 1;
-        }
-
-        .book-tab-icon-btn:hover {
-            background-color: rgba(255, 255, 255, 0.1);
-            color: #ffffff;
-        }
-
-        .book-tab-icon-btn.del:hover {
-            background-color: rgba(239, 68, 68, 0.22);
-            color: #f87171;
-        }
-
-        .book-notes-box {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            border-top: 1px solid #27272d;
-            padding-top: 12px;
-        }
-
-        .book-notes-chapter-tag {
-            font-size: 0.68rem;
-            color: #60a5fa;
-            font-weight: 600;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .book-notes-textarea {
-            width: 100%;
-            min-height: 130px;
-            resize: vertical;
-            background-color: #121214;
-            color: #e4e4e7;
-            border: 1px solid #3f3f46;
-            border-radius: 6px;
-            padding: 8px 9px;
-            font-size: 0.78rem;
-            line-height: 1.45;
-            font-family: 'Inter', sans-serif;
-            outline: none;
-            user-select: text;
-        }
-
-        .book-notes-textarea:focus {
-            border-color: var(--accent-color);
-        }
-
-        /* Center Writing Desk & Paginated Paper */
-        .editor-container {
-            flex: 1;
-            background-color: var(--desk-color);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            overflow-y: auto;
-            padding: 36px 24px 100px 24px;
-            position: relative;
-        }
-
-        .editor-paper {
-            width: 100%;
-            max-width: 760px;
-            min-height: 1056px;
-            background-color: var(--bg-color);
-            border: 1px solid var(--border-color);
-            border-radius: 4px;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
-            padding: 72px 80px;
-            font-size: var(--font-size);
-            line-height: 1.65;
-            color: var(--text-color);
-            outline: none;
-            user-select: text;
-            white-space: pre-wrap;
-            word-wrap: break-word;
-            position: relative;
-            background-image: repeating-linear-gradient(
-                to bottom,
-                transparent 0px,
-                transparent 1055px,
-                rgba(161, 161, 170, 0.14) 1055px,
-                rgba(161, 161, 170, 0.14) 1056px
-            );
-        }
-
-        .editor-paper:empty::before {
-            content: attr(data-placeholder);
-            color: #71717a;
-            pointer-events: none;
-            display: block;
-        }
-
-        /* Lyrics Mode Bar Numbers + Muted Charcoal (W:..., S:...) */
-        .editor-paper.mode-lyrics {
-            padding-left: 86px;
-            padding-right: 126px;
-        }
-
-        .editor-paper.mode-lyrics > div {
-            position: relative;
-            min-height: 1.65em;
-        }
-
-        .editor-paper.mode-lyrics > div[data-bar-num]::before {
-            content: attr(data-bar-num);
-            position: absolute;
-            left: -42px;
-            top: 0.12em;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.72rem;
-            color: #52525b;
-            user-select: none;
-            pointer-events: none;
-            letter-spacing: 0.04em;
-        }
-
-        .editor-paper.mode-lyrics > div[data-bar-meta]::after {
-            content: attr(data-bar-meta);
-            position: absolute;
-            right: -112px;
-            top: 0.2em;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.69rem;
-            color: #52525b;
-            user-select: none;
-            pointer-events: none;
-            white-space: nowrap;
-        }
-
-        .section-tag {
-            color: var(--section-red);
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            font-size: 1em;
-            display: inline-block;
-            margin-right: 4px;
-        }
-
-        .lyrics-section-flash {
-            background-color: rgba(239, 68, 68, 0.14);
-            border-radius: 4px;
-            transition: background-color 0.6s ease;
-        }
-
-        /* Book Mode Typography */
-        .editor-paper.mode-book {
-            text-align: left;
-        }
-
-        .editor-paper.mode-book > div {
-            text-indent: 2em;
-            margin-bottom: 0.45em;
-        }
-
-        /* Dormant A/V Mode Container */
-        .av-container {
-            width: 100%;
-            max-width: 900px;
-            background-color: var(--bg-color);
-            border: 1px solid var(--border-color);
-            border-radius: 4px;
-            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
-            display: none;
-            flex-direction: column;
-            overflow: hidden;
-        }
-
-        .av-header-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            background-color: #18181c;
-            border-bottom: 1px solid var(--border-color);
-            font-size: 0.75rem;
-            font-weight: 700;
-            letter-spacing: 0.08em;
-            text-transform: uppercase;
-            color: #a1a1aa;
-        }
-
-        .av-header-cell {
-            padding: 10px 16px;
-            border-right: 1px solid var(--border-color);
-        }
-
-        .av-header-cell:last-child {
-            border-right: none;
-        }
-
-        .av-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            border-bottom: 1px solid #222228;
-            min-height: 90px;
-        }
-
-        .av-cell {
-            padding: 12px 16px;
-            border-right: 1px solid #222228;
-            font-size: var(--font-size);
-            line-height: 1.55;
-            color: var(--text-color);
-            outline: none;
-            user-select: text;
-            white-space: pre-wrap;
-        }
-
-        .av-cell:last-child {
-            border-right: none;
-        }
-
-        .av-add-row-btn {
-            background-color: #18181c;
-            color: #a1a1aa;
-            border: none;
-            padding: 10px;
-            font-size: 0.8rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .av-add-row-btn:hover {
-            background-color: #27272d;
-            color: #ffffff;
-        }
-
-        /* Lyrics-Only Smooth Right Drawer + Toggle Icon */
-        .lyrics-drawer-wrap {
-            display: none !important;
-            position: relative;
-            z-index: 15;
-            flex-shrink: 0;
-        }
-
-        body.mode-lyrics-active .lyrics-drawer-wrap {
-            display: flex !important;
-        }
-
-        .lyrics-drawer-toggle-tab {
-            position: absolute;
-            left: -34px;
-            top: 16px;
-            width: 34px;
-            height: 34px;
-            border-radius: 6px 0 0 6px;
-            background-color: var(--panel-bg);
-            border: 1px solid var(--border-color);
-            border-right: none;
-            color: #a1a1aa;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            transition: color 0.15s ease, background-color 0.15s ease;
-        }
-
-        .lyrics-drawer-toggle-tab:hover {
-            background-color: #27272d;
-            color: #ffffff;
-        }
-
-        .lyrics-drawer-toggle-tab.open {
-            color: var(--section-red);
-        }
-
-        .lyrics-side-drawer {
-            width: 264px;
-            max-width: 264px;
-            background-color: var(--panel-bg);
-            border-left: 1px solid var(--border-color);
-            display: flex;
-            flex-direction: column;
-            padding: 16px;
-            gap: 18px;
-            overflow-y: auto;
-            overflow-x: hidden;
-            transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                        padding 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                        opacity 0.2s ease;
-        }
-
-        .lyrics-side-drawer.collapsed {
-            width: 0;
-            max-width: 0;
-            padding-left: 0;
-            padding-right: 0;
-            border-left-color: transparent;
-            opacity: 0;
-            pointer-events: none;
-        }
-
-        .lyrics-panel-block {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            min-width: 230px;
-        }
-
-        .lyrics-map-list {
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-            max-height: 200px;
-            overflow-y: auto;
-        }
-
-        .lyrics-map-item {
-            width: 100%;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 6px 9px;
-            border-radius: 6px;
-            background-color: #121214;
-            border: 1px solid #27272d;
-            color: #e4e4e7;
-            font-size: 0.76rem;
-            font-family: 'JetBrains Mono', monospace;
-            text-align: left;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .lyrics-map-item:hover {
-            background-color: #1d1d22;
-            border-color: rgba(239, 68, 68, 0.5);
-        }
-
-        .lyrics-map-badge {
-            font-size: 0.68rem;
-            color: #71717a;
-        }
-
-        .lyrics-map-label {
-            color: var(--section-red);
-            font-weight: 700;
-            letter-spacing: 0.04em;
-        }
-
-        .lyrics-empty-hint {
-            font-size: 0.74rem;
-            color: #71717a;
-            line-height: 1.45;
-            background-color: #121214;
-            border: 1px dashed #2a2a32;
-            border-radius: 6px;
-            padding: 9px;
-        }
-
-        .lyrics-bpm-card {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            background-color: #121214;
-            border: 1px solid #2a2a32;
-            border-radius: 6px;
-            padding: 10px;
-        }
-
-        .lyrics-bpm-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-        }
-
-        .lyrics-bpm-field {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            flex: 1;
-        }
-
-        .lyrics-bpm-input {
-            width: 72px;
-            background-color: #1a1a1e;
-            color: #f4f4f5;
-            border: 1px solid #3f3f46;
-            border-radius: 6px;
-            padding: 5px 8px;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.84rem;
-            font-weight: 600;
-            outline: none;
-            user-select: text;
-        }
-
-        .lyrics-bpm-input:focus {
-            border-color: var(--section-red);
-        }
-
-        .lyrics-bpm-unit {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.7rem;
-            color: #a1a1aa;
-            letter-spacing: 0.06em;
-        }
-
-        .lyrics-metro-pulse {
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background-color: #27272d;
-            border: 1px solid #3f3f46;
-            transition: transform 0.06s ease, background-color 0.06s ease;
-        }
-
-        .lyrics-metro-pulse.beat-on {
-            background-color: #e4e4e7;
-            transform: scale(1.25);
-        }
-
-        .lyrics-metro-pulse.downbeat-on {
-            background-color: var(--section-red);
-            border-color: var(--section-red);
-            transform: scale(1.35);
-        }
-
-        .lyrics-metro-btn {
-            width: 100%;
-            padding: 6px 10px;
-            border-radius: 6px;
-            border: 1px solid #3f3f46;
-            background-color: #1a1a1e;
-            color: #e4e4e7;
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.75rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.15s ease;
-        }
-
-        .lyrics-metro-btn:hover {
-            background-color: #27272d;
-        }
-
-        .lyrics-metro-btn.running {
-            background-color: rgba(239, 68, 68, 0.16);
-            border-color: var(--section-red);
-            color: #fca5a5;
-        }
-
-        .lyrics-scratchpad-textarea {
-            width: 100%;
-            min-height: 180px;
-            resize: vertical;
-            background-color: #121214;
-            color: #e4e4e7;
-            border: 1px solid #3f3f46;
-            border-radius: 6px;
-            padding: 8px 9px;
-            font-size: 0.78rem;
-            line-height: 1.45;
-            font-family: 'Inter', sans-serif;
-            outline: none;
-            user-select: text;
-        }
-
-        .lyrics-scratchpad-textarea:focus {
-            border-color: var(--accent-color);
-        }
-
-        /* Right Drawer: Saved Drafts */
-        .right-drawer {
-            width: 300px;
-            background-color: var(--panel-bg);
-            border-left: 1px solid var(--border-color);
-            display: flex;
-            flex-direction: column;
-            padding: 16px;
-            gap: 12px;
-            transition: margin-right 0.2s ease, opacity 0.2s ease;
-            z-index: 16;
-            flex-shrink: 0;
-            overflow-y: auto;
-        }
-
-        .right-drawer.closed {
-            margin-right: -300px;
-            opacity: 0;
-            pointer-events: none;
-        }
-
-        .right-drawer-top {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-        }
-
-        .backup-actions-row {
-            display: flex;
-            gap: 6px;
-        }
-
-        .backup-btn {
-            flex: 1;
-            background-color: #121214;
-            border: 1px solid #3f3f46;
-            color: #d4d4d8;
-            border-radius: 6px;
-            padding: 6px 8px;
-            font-size: 0.72rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.15s ease;
-            font-family: 'Inter', sans-serif;
-        }
-
-        .backup-btn:hover {
-            background-color: #27272d;
-            color: #ffffff;
-            border-color: #52525b;
-        }
-
-        .drafts-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            overflow-y: auto;
-            flex: 1;
-        }
-
-        .draft-item {
-            background-color: #121214;
-            border: 1px solid #27272d;
-            border-radius: 6px;
-            padding: 10px 12px;
-            cursor: pointer;
-            transition: all 0.15s ease;
-            display: flex;
-            flex-direction: column;
-            gap: 4px;
-        }
-
-        .draft-item:hover {
-            border-color: #52525b;
-            background-color: #18181c;
-        }
-
-        .draft-item-title {
-            font-size: 0.85rem;
-            font-weight: 600;
-            color: #f4f4f5;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .draft-item-meta {
-            font-size: 0.7rem;
-            color: #71717a;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .draft-delete-btn {
-            background: transparent;
-            border: none;
-            color: #71717a;
-            cursor: pointer;
-            font-size: 0.75rem;
-            padding: 2px 5px;
-            border-radius: 4px;
-        }
-
-        .draft-delete-btn:hover {
-            color: #ef4444;
-            background-color: rgba(239, 68, 68, 0.1);
-        }
-
-        /* Floating Bottom-Right Live Word Counter Pill */
-        .word-counter-pill {
-            position: fixed;
-            bottom: 20px;
-            right: 24px;
-            background-color: rgba(24, 24, 28, 0.88);
-            backdrop-filter: blur(8px);
-            border: 1px solid #3f3f46;
-            color: #a1a1aa;
-            padding: 6px 14px;
-            border-radius: 999px;
-            font-size: 0.75rem;
-            font-weight: 500;
-            letter-spacing: 0.04em;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-            z-index: 25;
-            pointer-events: none;
-            font-variant-numeric: tabular-nums;
-        }
-
-        /* Custom Spellcheck Squiggle Underlines & Context Popover */
-        .sc-err {
-            text-decoration: underline wavy var(--spell-error-color);
-            text-decoration-thickness: 1.5px;
-            text-underline-offset: 3px;
-            cursor: pointer;
-        }
-
-        .sc-warn {
-            text-decoration: underline wavy var(--spell-warn-color);
-            text-decoration-thickness: 1.5px;
-            text-underline-offset: 3px;
-            cursor: pointer;
-        }
-
-        .spellcheck-popup {
-            position: fixed;
-            background-color: #18181c;
-            border: 1px solid #3f3f46;
-            border-radius: 8px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
-            padding: 6px;
-            min-width: 175px;
-            z-index: 60;
-            display: none;
-            flex-direction: column;
-            gap: 2px;
-            font-family: 'Inter', sans-serif;
-        }
-
-        .spellcheck-popup-header {
-            font-size: 0.65rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
-            color: #71717a;
-            padding: 4px 8px;
-            border-bottom: 1px solid #27272d;
-            margin-bottom: 2px;
-        }
-
-        .spellcheck-suggestion-btn {
-            background: transparent;
-            border: none;
-            color: #e4e4e7;
-            text-align: left;
-            padding: 6px 8px;
-            border-radius: 5px;
-            font-size: 0.82rem;
-            font-weight: 500;
-            cursor: pointer;
-            transition: background 0.12s ease;
-        }
-
-        .spellcheck-suggestion-btn:hover {
-            background-color: #27272d;
-            color: #60a5fa;
-        }
-
-        .spellcheck-action-btn {
-            background: transparent;
-            border: none;
-            color: #a1a1aa;
-            text-align: left;
-            padding: 6px 8px;
-            border-radius: 5px;
-            font-size: 0.76rem;
-            cursor: pointer;
-            transition: background 0.12s ease;
-        }
-
-        .spellcheck-action-btn:hover {
-            background-color: #27272d;
-            color: #ffffff;
-        }
-
-        /* Rich Text Selection Context Popover */
-        .rich-context-popup {
-            position: fixed;
-            background-color: #18181c;
-            border: 1px solid #3f3f46;
-            border-radius: 8px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
-            padding: 4px;
-            display: none;
-            align-items: center;
-            gap: 2px;
-            z-index: 65;
-            font-family: 'Inter', sans-serif;
-        }
-
-        .rich-fmt-btn {
-            background: transparent;
-            border: none;
-            color: #e4e4e7;
-            width: 28px;
-            height: 28px;
-            border-radius: 5px;
-            font-size: 0.82rem;
-            cursor: pointer;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            transition: background 0.12s ease;
-        }
-
-        .rich-fmt-btn:hover {
-            background-color: #27272d;
-            color: #60a5fa;
-        }
-
-        .rich-divider {
-            width: 1px;
-            height: 18px;
-            background-color: #27272d;
-            margin: 0 2px;
-        }
-
-        .code-keyword { color: #c084fc; }
-        .code-string { color: #4ade80; }
-        .code-number { color: #fb923c; }
-        .code-comment { color: #71717a; font-style: italic; }
-        .code-bracket { color: #94a3b8; }
-
-        @media print {
-            header, .left-drawer, .right-drawer, .lyrics-drawer-wrap,
-            .word-counter-pill, .av-add-row-btn, .spellcheck-popup, .rich-context-popup {
-                display: none !important;
-            }
-            body, .workspace, .editor-container {
-                background: #ffffff !important;
-                overflow: visible !important;
-                height: auto !important;
-                padding: 0 !important;
-            }
-            .editor-paper {
-                box-shadow: none !important;
-                border: none !important;
-                color: #000000 !important;
-                background: #ffffff !important;
-                background-image: none !important;
-                padding: 0 !important;
-                max-width: 100% !important;
-                min-height: auto !important;
-            }
-            .editor-paper.mode-lyrics > div[data-bar-num]::before,
-            .editor-paper.mode-lyrics > div[data-bar-meta]::after {
-                display: none !important;
-            }
-            .section-tag {
-                color: #dc2626 !important;
-            }
-            .sc-err, .sc-warn {
-                text-decoration: none !important;
-            }
-        }
-    </style>
-</head>
-<body>
-
-    <header>
-        <div class="header-left">
-            <button class="icon-btn" id="toggleLeftBtn" title="Typography & Layout">☰</button>
-            <button class="header-btn" id="toggleDraftsBtn" title="Saved Drafts">
-                <span>📁</span>
-                <span>Saved Drafts</span>
-            </button>
-            <button class="header-btn primary" id="newDraftBtn" title="New Draft">
-                <span>+ New Draft</span>
-            </button>
-            <span class="brand-title"><span class="brand-square"></span>DRAFT ROOM</span>
-            <span class="mode-indicator" id="modeIndicator">Lyrics</span>
-        </div>
-
-        <div class="header-right">
-            <button class="header-btn" id="exportTxtBtn" title="Export TXT">Export TXT</button>
-            <button class="header-btn" id="exportPdfBtn" title="Export PDF">Export PDF</button>
-        </div>
-    </header>
-
-    <div class="workspace">
-        <!-- Left Drawer -->
-        <aside class="left-drawer" id="leftDrawer">
-            <div class="drawer-section">
-                <label class="drawer-label" for="fontFamilySelect">Typography</label>
-                <select class="drawer-select" id="fontFamilySelect">
-                    <option value="'Inter', -apple-system, BlinkMacSystemFont, sans-serif">Inter Standard</option>
-                    <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
-                    <option value="'Lora', Georgia, serif">Lora Serif</option>
-                    <option value="'Merriweather', Georgia, serif">Merriweather</option>
-                    <option value="'Playfair Display', Georgia, serif">Playfair Display</option>
-                    <option value="'Courier Prime', monospace">Courier Prime</option>
-                </select>
-            </div>
-
-            <div class="drawer-section">
-                <span class="drawer-label">Scaling</span>
-                <div class="scaling-controls">
-                    <button class="scale-btn" id="decreaseFontBtn" title="Decrease Font Size">A-</button>
-                    <button class="scale-btn" id="increaseFontBtn" title="Increase Font Size">A+</button>
-                </div>
-            </div>
-
-            <!-- Book Mode Chapters & Per-Chapter Notes Panel -->
-            <div class="book-mode-panel" id="bookModePanel">
-                <div class="book-panel-header">
-                    <span class="drawer-label">Chapters</span>
-                    <button class="book-add-btn" id="addChapterBtn" title="Add Chapter">+ Chapter</button>
-                </div>
-                <div class="book-chapters-list" id="bookChaptersList"></div>
-
-                <div class="book-notes-box">
-                    <div class="book-panel-header">
-                        <span class="drawer-label">Chapter Notes</span>
-                        <span class="book-notes-chapter-tag" id="bookNotesChapterTag">Chapter 1</span>
-                    </div>
-                    <textarea
-                        class="book-notes-textarea"
-                        id="bookNotesTextarea"
-                        placeholder="Notes, outline beats, or reminders for this chapter only..."
-                    ></textarea>
-                </div>
-            </div>
-        </aside>
-
-        <!-- Center Writing Canvas -->
-        <main class="editor-container" id="editorContainer">
-            <div
-                class="editor-paper mode-lyrics"
-                id="editor"
-                contenteditable="true"
-                spellcheck="false"
-                data-placeholder="Start writing..."
-            ></div>
-
-            <div class="av-container" id="avContainer">
-                <div class="av-header-row">
-                    <div class="av-header-cell">Visual</div>
-                    <div class="av-header-cell">Audio</div>
-                </div>
-                <div id="avRowsWrapper">
-                    <div class="av-row">
-                        <div class="av-cell" contenteditable="true" spellcheck="false"></div>
-                        <div class="av-cell" contenteditable="true" spellcheck="false"></div>
-                    </div>
-                </div>
-                <button class="av-add-row-btn" id="addAvRowBtn">+ Add Scene Row</button>
-            </div>
-        </main>
-
-        <!-- Lyrics-Only Smooth Right Drawer + Toggle Icon -->
-        <div class="lyrics-drawer-wrap visible" id="lyricsDrawerWrap">
-            <button
-                type="button"
-                class="lyrics-drawer-toggle-tab open"
-                id="lyricsDrawerToggleBtn"
-                title="Toggle Lyrics Drawer"
-                aria-label="Toggle Lyrics Drawer"
-            >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="4" width="18" height="16" rx="2"></rect>
-                    <line x1="15" y1="4" x2="15" y2="20"></line>
-                </svg>
-            </button>
-
-            <aside class="lyrics-side-drawer" id="lyricsSideDrawer">
-                <div class="lyrics-panel-block">
-                    <span class="drawer-label">Song Map</span>
-                    <div class="lyrics-map-list" id="lyricsSongMapList"></div>
-                </div>
-
-                <div class="lyrics-panel-block">
-                    <span class="drawer-label">BPM & Scratchpad</span>
-                    <div class="lyrics-bpm-card">
-                        <div class="lyrics-bpm-top">
-                            <div class="lyrics-bpm-field">
-                                <input
-                                    type="number"
-                                    min="30"
-                                    max="300"
-                                    id="lyricsBpmInput"
-                                    class="lyrics-bpm-input"
-                                    value="106"
-                                />
-                                <span class="lyrics-bpm-unit">BPM</span>
-                            </div>
-                            <span class="lyrics-metro-pulse" id="lyricsMetronomePulse" title="Beat Indicator"></span>
-                        </div>
-                        <button
-                            type="button"
-                            class="lyrics-metro-btn"
-                            id="lyricsMetronomeToggleBtn"
-                        >▶ Start</button>
-                    </div>
-
-                    <textarea
-                        class="lyrics-scratchpad-textarea"
-                        id="lyricsScratchpadTextarea"
-                        placeholder="End rhymes, slant rhymes, punchlines, or setups..."
-                    ></textarea>
-                </div>
-            </aside>
-        </div>
-
-        <!-- Right Drawer: Saved Drafts -->
-        <aside class="right-drawer closed" id="rightDrawer">
-            <div class="right-drawer-top">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span class="drawer-label">Saved Drafts</span>
-                    <button class="header-btn" id="saveCurrentDraftBtn" style="height:26px; padding:0 8px; font-size:0.72rem;">Save Current</button>
-                </div>
-                <div class="backup-actions-row">
-                    <button class="backup-btn" id="exportBackupBtn" title="Download full JSON backup">↓ Export Backup</button>
-                    <button class="backup-btn" id="importBackupBtn" title="Restore from JSON backup">↑ Import Backup</button>
-                </div>
-                <input type="file" id="jsonBackupFileInput" accept=".json,application/json" style="display:none;" />
-            </div>
-            <div class="drafts-list" id="draftsList"></div>
-        </aside>
-    </div>
-
-    <div class="word-counter-pill" id="wordCounterPill">0 words</div>
-
-    <div class="spellcheck-popup" id="spellcheckPopup"></div>
-
-    <div class="rich-context-popup" id="richContextPopup">
-        <button class="rich-fmt-btn" data-cmd="bold" title="Bold"><b>B</b></button>
-        <button class="rich-fmt-btn" data-cmd="italic" title="Italic"><i>I</i></button>
-        <button class="rich-fmt-btn" data-cmd="underline" title="Underline"><u>U</u></button>
-        <span class="rich-divider"></span>
-        <button class="rich-fmt-btn" id="richHighlightBtn" title="Highlight Selection">🖍</button>
-        <button class="rich-fmt-btn" id="richClearFmtBtn" title="Clear Formatting">✕</button>
-    </div>
-
-    <script src="lexicon.js"></script>
-    <script src="spellcheck.js"></script>
-    <script src="modes.js"></script>
-    <script src="storage.js"></script>
-    <script>
-        let currentMode = 'Lyrics';
-        let currentFontSize = 16;
-        let activeDraftId = null;
-        let isColoringCode = false;
-        let autosaveTimeout = null;
-
-        let bookChapters = [];
-        let activeChapterId = null;
-
-        let undoStack = [];
-        let redoStack = [];
-        let isApplyingHistory = false;
-        let lastSnapshotSignature = '';
-        let historyDebounceTimer = null;
-
-        let draftIntentionalWords = {};
-
-        const editor = document.getElementById('editor');
-        const editorContainer = document.getElementById('editorContainer');
-        const avContainer = document.getElementById('avContainer');
-        const avRowsWrapper = document.getElementById('avRowsWrapper');
-        const wordCounterPill = document.getElementById('wordCounterPill');
-        const modeIndicator = document.getElementById('modeIndicator');
-        const leftDrawer = document.getElementById('leftDrawer');
-        const rightDrawer = document.getElementById('rightDrawer');
-        const draftsListContainer = document.getElementById('draftsList');
-
-        const bookModePanel = document.getElementById('bookModePanel');
-        const bookChaptersList = document.getElementById('bookChaptersList');
-        const addChapterBtn = document.getElementById('addChapterBtn');
-        const bookNotesTextarea = document.getElementById('bookNotesTextarea');
-        const bookNotesChapterTag = document.getElementById('bookNotesChapterTag');
-
-        const lyricsDrawerWrap = document.getElementById('lyricsDrawerWrap');
-        const lyricsDrawerToggleBtn = document.getElementById('lyricsDrawerToggleBtn');
-        const lyricsSideDrawer = document.getElementById('lyricsSideDrawer');
-        const lyricsBpmInput = document.getElementById('lyricsBpmInput');
-        const lyricsMetronomeToggleBtn = document.getElementById('lyricsMetronomeToggleBtn');
-        const lyricsScratchpadTextarea = document.getElementById('lyricsScratchpadTextarea');
-
-        const spellcheckPopup = document.getElementById('spellcheckPopup');
-        const richContextPopup = document.getElementById('richContextPopup');
-        let activeSpellTarget = null;
-        let activeSpellWord = '';
-
-        function setModeBodyClass() {
-            document.body.classList.toggle('mode-lyrics-active', currentMode === 'Lyrics');
-        }
-
-        function updateHeaderModeIndicator() {
-            if (!modeIndicator) return;
-            modeIndicator.textContent = currentMode;
-        }
-
-        function syncBookModeUI() {
-            if (!bookModePanel) return;
-            if (currentMode === 'Book') {
-                bookModePanel.classList.add('visible');
-                ensureBookChaptersInitialized();
-                renderBookChaptersList();
-                loadActiveChapterNotes();
-            } else {
-                bookModePanel.classList.remove('visible');
-            }
-        }
-
-        function syncLyricsModeUI() {
-            setModeBodyClass();
-            if (!lyricsDrawerWrap) return;
-            if (currentMode === 'Lyrics') {
-                if (typeof syncLyricsScratchpadUI === 'function') {
-                    syncLyricsScratchpadUI();
-                }
-                if (typeof renderLyricsSongMap === 'function') {
-                    renderLyricsSongMap();
-                }
-            }
-        }
-
-        function toggleLyricsSideDrawer() {
-            if (!lyricsSideDrawer || !lyricsDrawerToggleBtn) return;
-            const isCollapsed = lyricsSideDrawer.classList.toggle('collapsed');
-            lyricsDrawerToggleBtn.classList.toggle('open', !isCollapsed);
-        }
-
-        function ensureTypographySelectionValid() {
-            const select = document.getElementById('fontFamilySelect');
-            if (!select) return;
-            const matched = Array.from(select.options).some(opt => opt.value === select.value);
-            if (!matched && select.options.length > 0) {
-                select.selectedIndex = 0;
-                updateFontFamily(select.value);
-            }
-        }
-
-        function stripSpellcheckMarkup(html) {
-            const temp = document.createElement('div');
-            temp.innerHTML = html || '';
-            temp.querySelectorAll('span.sc-err, span.sc-warn').forEach(span => {
-                const textNode = document.createTextNode(span.textContent);
-                span.replaceWith(textNode);
+/* ==========================================================================
+   LOCALSTORAGE PERSISTENCE, JSON BACKUP/RESTORE & EXPORT ENGINE
+   ========================================================================== */
+
+function updateFontFamily(fontVal) {
+    document.documentElement.style.setProperty('--font-family', fontVal);
+    localStorage.setItem('draftroom_font', fontVal);
+}
+
+function loadFontSetting() {
+    const savedFont = localStorage.getItem('draftroom_font');
+    if (savedFont) {
+        document.documentElement.style.setProperty('--font-family', savedFont);
+        const select = document.getElementById('fontFamilySelect');
+        if (select) select.value = savedFont;
+    }
+}
+
+function triggerAutosave() {
+    clearTimeout(autosaveTimeout);
+    autosaveTimeout = setTimeout(() => {
+        if (currentMode === 'Book') {
+            syncCurrentChapterToState();
+            const payload = JSON.stringify({
+                chapters: bookChapters,
+                activeChapterId: activeChapterId
             });
-            temp.querySelectorAll('.lyrics-section-flash').forEach(el => {
-                el.classList.remove('lyrics-section-flash');
-            });
-            return temp.innerHTML;
-        }
-
-        function captureWorkspaceSnapshot() {
-            if (currentMode === 'Book') {
-                syncCurrentChapterToState();
-                return {
-                    mode: 'Book',
-                    chapters: JSON.parse(JSON.stringify(bookChapters)),
-                    activeChapterId: activeChapterId
-                };
-            }
+            localStorage.setItem('draftroom_autosave_Book', payload);
+        } else {
             const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
-            return {
-                mode: currentMode,
-                html: stripSpellcheckMarkup(rawHtml),
-                bpm: lyricsBpmValue,
-                scratchpad: lyricsScratchpadText
-            };
+            const cleanHtml = stripSpellcheckMarkup(rawHtml);
+            localStorage.setItem('draftroom_autosave_' + currentMode, cleanHtml);
         }
+        if (activeDraftId) updateExistingDraft(activeDraftId);
+    }, 800);
+}
 
-        function getSnapshotSignature(snap) {
-            return JSON.stringify(snap);
+function loadContent(mode) {
+    if (mode === 'Random') mode = 'Blank';
+    const saved = localStorage.getItem('draftroom_autosave_' + mode);
+
+    if (mode === 'Book') {
+        if (saved) {
+            try {
+                const parsed = JSON.parse(saved);
+                if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
+                    bookChapters = parsed.chapters;
+                    activeChapterId = parsed.activeChapterId || bookChapters[0].id;
+                    const activeChap = bookChapters.find(c => c.id === activeChapterId) || bookChapters[0];
+                    editor.innerHTML = activeChap.content || '';
+                    return;
+                }
+            } catch (_) {}
         }
+        bookChapters = [];
+        activeChapterId = null;
+        ensureBookChaptersInitialized();
+        editor.innerHTML = '';
+        return;
+    }
 
-        function pushHistorySnapshot(immediate = false) {
-            if (isApplyingHistory) return;
-            const doPush = () => {
-                const snap = captureWorkspaceSnapshot();
-                const sig = getSnapshotSignature(snap);
-                if (sig === lastSnapshotSignature) return;
-                undoStack.push(snap);
-                if (undoStack.length > 80) undoStack.shift();
-                redoStack = [];
-                lastSnapshotSignature = sig;
-            };
-            if (immediate) {
-                clearTimeout(historyDebounceTimer);
-                doPush();
+    if (saved !== null) {
+        if (mode === 'A/V') avRowsWrapper.innerHTML = saved;
+        else editor.innerHTML = saved;
+    } else {
+        if (mode === 'A/V') {
+            avRowsWrapper.innerHTML = `<div class="av-row"><div class="av-cell" contenteditable="true" spellcheck="false"></div><div class="av-cell" contenteditable="true" spellcheck="false"></div></div>`;
+        } else {
+            editor.innerHTML = '';
+        }
+    }
+}
+
+function getSavedDrafts() {
+    try { return JSON.parse(localStorage.getItem('draftroom_saved_drafts') || '[]'); }
+    catch (e) { return []; }
+}
+
+function promptSaveDraft() {
+    let defaultTitle = "";
+    if (activeDraftId) {
+        const existing = getSavedDrafts().find(d => d.id === activeDraftId);
+        if (existing) defaultTitle = existing.title;
+    }
+    if (!defaultTitle) {
+        let rawText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
+        defaultTitle = rawText.split('\n')[0].substring(0, 30) || `${currentMode} Draft`;
+    }
+    const title = prompt("Save Draft Title:", defaultTitle);
+    if (!title) return;
+
+    const drafts = getSavedDrafts();
+    let contentPayload = "";
+
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        contentPayload = JSON.stringify({
+            chapters: bookChapters,
+            activeChapterId: activeChapterId
+        });
+    } else {
+        const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
+        contentPayload = stripSpellcheckMarkup(rawHtml);
+    }
+
+    const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    if (activeDraftId) {
+        const idx = drafts.findIndex(d => d.id === activeDraftId);
+        if (idx !== -1) {
+            drafts[idx].title = title;
+            drafts[idx].mode = currentMode;
+            drafts[idx].content = contentPayload;
+            drafts[idx].updatedAt = timestamp;
+            drafts[idx].intentionalWords = draftIntentionalWords;
+            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+            renderDraftsList();
+            return;
+        }
+    }
+
+    const newDraft = {
+        id: 'draft_' + Date.now(),
+        title: title,
+        mode: currentMode,
+        content: contentPayload,
+        updatedAt: timestamp,
+        intentionalWords: draftIntentionalWords
+    };
+    drafts.unshift(newDraft);
+    activeDraftId = newDraft.id;
+    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+    renderDraftsList();
+}
+
+function updateExistingDraft(id) {
+    const drafts = getSavedDrafts();
+    const idx = drafts.findIndex(d => d.id === id);
+    if (idx !== -1) {
+        if (currentMode === 'Book') {
+            syncCurrentChapterToState();
+            drafts[idx].content = JSON.stringify({
+                chapters: bookChapters,
+                activeChapterId: activeChapterId
+            });
+        } else {
+            const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
+            drafts[idx].content = stripSpellcheckMarkup(rawHtml);
+        }
+        drafts[idx].mode = currentMode;
+        drafts[idx].updatedAt = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        drafts[idx].intentionalWords = draftIntentionalWords;
+        localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+    }
+}
+
+function loadSavedDraft(id) {
+    const draft = getSavedDrafts().find(d => d.id === id);
+    if (!draft) return;
+
+    activeDraftId = draft.id;
+    draftIntentionalWords = draft.intentionalWords || {};
+
+    const normalizedMode = draft.mode === 'Random' ? 'Blank' : draft.mode;
+    switchMode(normalizedMode, true);
+
+    if (normalizedMode === 'Book') {
+        try {
+            const parsed = JSON.parse(draft.content);
+            if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
+                bookChapters = parsed.chapters;
+                activeChapterId = parsed.activeChapterId || bookChapters[0].id;
             } else {
-                clearTimeout(historyDebounceTimer);
-                historyDebounceTimer = setTimeout(doPush, 260);
-            }
-        }
-
-        function applySnapshot(snap) {
-            if (!snap) return;
-            isApplyingHistory = true;
-            if (snap.mode !== currentMode) {
-                switchMode(snap.mode, true);
-            }
-            if (snap.mode === 'Book') {
-                bookChapters = JSON.parse(JSON.stringify(snap.chapters || []));
-                activeChapterId = snap.activeChapterId || (bookChapters[0] && bookChapters[0].id) || null;
+                bookChapters = [];
+                activeChapterId = null;
                 ensureBookChaptersInitialized();
-                const activeChap = bookChapters.find(c => c.id === activeChapterId) || bookChapters[0];
-                editor.innerHTML = activeChap.content || '';
-                renderBookChaptersList();
-                loadActiveChapterNotes();
-            } else if (snap.mode === 'A/V') {
-                avRowsWrapper.innerHTML = snap.html || '';
-            } else {
-                editor.innerHTML = snap.html || '';
-                if (snap.mode === 'Lyrics') {
-                    if (typeof snap.bpm === 'number') lyricsBpmValue = snap.bpm;
-                    if (typeof snap.scratchpad === 'string') lyricsScratchpadText = snap.scratchpad;
-                    syncLyricsScratchpadUI();
-                    renumberVerseHeaders();
-                    updateLyricsTelemetry();
-                    if (typeof renderLyricsSongMap === 'function') {
-                        renderLyricsSongMap();
+            }
+        } catch (_) {
+            bookChapters = [{
+                id: 'chap_' + Date.now(),
+                title: 'Chapter 1',
+                content: draft.content || '',
+                notes: ''
+            }];
+            activeChapterId = bookChapters[0].id;
+        }
+        const activeChap = bookChapters.find(c => c.id === activeChapterId) || bookChapters[0];
+        editor.innerHTML = activeChap.content || '';
+        renderBookChaptersList();
+        loadActiveChapterNotes();
+        runNativeSpellcheck(editor);
+    } else if (normalizedMode === 'A/V') {
+        avRowsWrapper.innerHTML = draft.content;
+        avRowsWrapper.querySelectorAll('.av-cell').forEach(c => runNativeSpellcheck(c));
+    } else {
+        editor.innerHTML = draft.content;
+        if (normalizedMode === 'Lyrics') updateLyricsTelemetry();
+        runNativeSpellcheck(editor);
+    }
+
+    undoStack = [];
+    redoStack = [];
+    pushHistorySnapshot(true);
+    syncPaginationMetrics();
+    toggleDraftsPanel();
+}
+
+function deleteSavedDraft(id, event) {
+    event.stopPropagation();
+    const updated = getSavedDrafts().filter(d => d.id !== id);
+    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(updated));
+    if (activeDraftId === id) activeDraftId = null;
+    renderDraftsList();
+}
+
+function renderDraftsList() {
+    const drafts = getSavedDrafts();
+    draftsListContainer.innerHTML = '';
+    if (drafts.length === 0) {
+        draftsListContainer.innerHTML = '<div style="color:#71717a; font-size:0.85rem; text-align:center; margin-top:20px;">No saved drafts yet. Press Ctrl+S to save.</div>';
+        return;
+    }
+    drafts.forEach(d => {
+        const displayMode = d.mode === 'Random' ? 'Blank' : d.mode;
+        const item = document.createElement('div');
+        item.className = 'draft-item';
+        item.onclick = () => loadSavedDraft(d.id);
+        item.innerHTML = `
+            <div class="draft-item-title">${d.title}</div>
+            <div class="draft-item-meta">
+                <span>[${displayMode}] • ${d.updatedAt}</span>
+                <button class="draft-delete-btn" onclick="deleteSavedDraft('${d.id}', event)">Delete</button>
+            </div>
+        `;
+        draftsListContainer.appendChild(item);
+    });
+}
+
+/* ==========================================================================
+   ONE-CLICK FULL WORKSPACE JSON BACKUP & RESTORE
+   ========================================================================== */
+function exportJSONBackup() {
+    // Flush current live edits into localStorage first
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        localStorage.setItem('draftroom_autosave_Book', JSON.stringify({
+            chapters: bookChapters,
+            activeChapterId: activeChapterId
+        }));
+    } else {
+        const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
+        localStorage.setItem('draftroom_autosave_' + currentMode, stripSpellcheckMarkup(rawHtml));
+    }
+    if (activeDraftId) updateExistingDraft(activeDraftId);
+
+    // Collect every draftroom_* key in localStorage (saved drafts, chapters, notes, autosaves, ignored words, settings)
+    const storageDump = {};
+    for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('draftroom_')) {
+            storageDump[key] = localStorage.getItem(key);
+        }
+    }
+
+    const backupBundle = {
+        app: 'DRAFT ROOM',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        draftCount: getSavedDrafts().length,
+        data: storageDump
+    };
+
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const blob = new Blob([JSON.stringify(backupBundle, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DraftRoom_Backup_${dateStamp}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function triggerImportJSONBackup() {
+    const input = document.getElementById('jsonBackupFileInput');
+    if (input) {
+        input.value = '';
+        input.click();
+    }
+}
+
+function handleJSONBackupImport(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        try {
+            const parsed = JSON.parse(e.target.result);
+            const incomingData = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+
+            if (!incomingData || typeof incomingData !== 'object') {
+                alert('Invalid Draft Room backup file.');
+                return;
+            }
+
+            // Smart-merge saved drafts by ID so existing drafts update and local-only drafts stay intact
+            const existingDrafts = getSavedDrafts();
+            let incomingDrafts = [];
+            if (incomingData['draftroom_saved_drafts']) {
+                try {
+                    incomingDrafts = JSON.parse(incomingData['draftroom_saved_drafts']);
+                } catch (_) {
+                    incomingDrafts = [];
+                }
+            }
+
+            const mergedMap = new Map();
+            existingDrafts.forEach(d => { if (d && d.id) mergedMap.set(d.id, d); });
+            if (Array.isArray(incomingDrafts)) {
+                incomingDrafts.forEach(d => { if (d && d.id) mergedMap.set(d.id, d); });
+            }
+            const mergedDrafts = Array.from(mergedMap.values());
+            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(mergedDrafts));
+
+            // Restore other draftroom_* keys (autosaves, custom dictionary/ignored words, font, recent colors)
+            Object.keys(incomingData).forEach(key => {
+                if (key === 'draftroom_saved_drafts' || !key.startsWith('draftroom_')) return;
+                if (key.startsWith('draftroom_autosave_')) {
+                    const currentVal = localStorage.getItem(key);
+                    if (!currentVal || currentVal.trim() === '') {
+                        localStorage.setItem(key, incomingData[key]);
                     }
+                } else {
+                    localStorage.setItem(key, incomingData[key]);
                 }
-            }
-            lastSnapshotSignature = getSnapshotSignature(snap);
-            runNativeSpellcheck(editor);
-            updateWordCount();
-            syncPaginationMetrics();
-            triggerAutosave();
-            isApplyingHistory = false;
-        }
+            });
 
-        function performUndo() {
-            clearTimeout(historyDebounceTimer);
-            const currentSnap = captureWorkspaceSnapshot();
-            const currentSig = getSnapshotSignature(currentSnap);
-            while (undoStack.length > 0 && getSnapshotSignature(undoStack[undoStack.length - 1]) === currentSig) {
-                undoStack.pop();
-            }
-            if (undoStack.length === 0) return;
-            redoStack.push(currentSnap);
-            const prevSnap = undoStack.pop();
-            applySnapshot(prevSnap);
-        }
-
-        function performRedo() {
-            clearTimeout(historyDebounceTimer);
-            if (redoStack.length === 0) return;
-            const currentSnap = captureWorkspaceSnapshot();
-            undoStack.push(currentSnap);
-            const nextSnap = redoStack.pop();
-            applySnapshot(nextSnap);
-        }
-
-        function getLiveWordCount() {
-            let rawText = "";
-            if (currentMode === 'Book') {
-                syncCurrentChapterToState();
-                rawText = bookChapters.map(chap => {
-                    const temp = document.createElement('div');
-                    temp.innerHTML = stripSpellcheckMarkup(chap.content || '');
-                    return temp.innerText || '';
-                }).join(' ');
-            } else if (currentMode === 'A/V') {
-                rawText = avRowsWrapper.innerText || '';
-            } else {
-                rawText = editor.innerText || '';
-            }
-            const cleanText = rawText.replace(/\u200B/g, '').trim();
-            if (!cleanText) return 0;
-            return cleanText.split(/\s+/).filter(Boolean).length;
-        }
-
-        function updateWordCount() {
-            const words = getLiveWordCount();
-            if (currentMode === 'Book') {
-                const chapCount = bookChapters.length || 1;
-                wordCounterPill.textContent = `${words} ${words === 1 ? 'word' : 'words'} · ${chapCount} ${chapCount === 1 ? 'ch' : 'chs'}`;
-            } else {
-                wordCounterPill.textContent = `${words} ${words === 1 ? 'word' : 'words'}`;
-            }
-        }
-
-        function syncPaginationMetrics() {
-            updateWordCount();
-        }
-
-        function updateFontSize(delta) {
-            currentFontSize = Math.min(32, Math.max(12, currentFontSize + delta));
-            document.documentElement.style.setProperty('--font-size', currentFontSize + 'px');
-            localStorage.setItem('draftroom_fontsize', currentFontSize);
-        }
-
-        function loadSavedFontSize() {
-            const savedSize = localStorage.getItem('draftroom_fontsize');
-            if (savedSize) {
-                currentFontSize = parseInt(savedSize, 10) || 16;
-                document.documentElement.style.setProperty('--font-size', currentFontSize + 'px');
-            }
-        }
-
-        function toggleDraftsPanel() {
-            rightDrawer.classList.toggle('closed');
-            if (!rightDrawer.classList.contains('closed')) {
-                renderDraftsList();
-            }
-        }
-
-        document.getElementById('toggleLeftBtn').addEventListener('click', () => {
-            leftDrawer.classList.toggle('closed');
-        });
-        document.getElementById('toggleDraftsBtn').addEventListener('click', toggleDraftsPanel);
-        document.getElementById('newDraftBtn').addEventListener('click', triggerNewDraftFlow);
-        document.getElementById('saveCurrentDraftBtn').addEventListener('click', promptSaveDraft);
-        document.getElementById('exportBackupBtn').addEventListener('click', exportJSONBackup);
-        document.getElementById('importBackupBtn').addEventListener('click', triggerImportJSONBackup);
-        document.getElementById('jsonBackupFileInput').addEventListener('change', handleJSONBackupImport);
-        document.getElementById('exportTxtBtn').addEventListener('click', exportTXT);
-        document.getElementById('exportPdfBtn').addEventListener('click', exportPDF);
-        document.getElementById('decreaseFontBtn').addEventListener('click', () => updateFontSize(-2));
-        document.getElementById('increaseFontBtn').addEventListener('click', () => updateFontSize(2));
-        document.getElementById('fontFamilySelect').addEventListener('change', (e) => updateFontFamily(e.target.value));
-        document.getElementById('addAvRowBtn').addEventListener('click', addAVRow);
-
-        addChapterBtn.addEventListener('click', addBookChapter);
-        bookNotesTextarea.addEventListener('input', handleBookNotesInput);
-
-        lyricsDrawerToggleBtn.addEventListener('click', toggleLyricsSideDrawer);
-        lyricsBpmInput.addEventListener('input', (e) => handleLyricsBpmChange(e.target.value));
-        lyricsBpmInput.addEventListener('change', (e) => handleLyricsBpmChange(e.target.value));
-        lyricsMetronomeToggleBtn.addEventListener('click', toggleMetronome);
-        lyricsScratchpadTextarea.addEventListener('input', handleLyricsScratchpadInput);
-
-        function handleEditorMutation() {
-            if (isColoringCode) return;
-
-            if (currentMode === 'Lyrics') {
-                processSlashCommands();
-                updateLyricsTelemetry();
-                if (typeof renderLyricsSongMap === 'function') {
-                    renderLyricsSongMap();
-                }
-            } else if (currentMode === 'Book') {
-                syncCurrentChapterToState();
-            }
-
-            syncPaginationMetrics();
-            triggerAutosave();
-            pushHistorySnapshot(false);
-        }
-
-        editor.addEventListener('input', () => {
-            handleEditorMutation();
-            scheduleSpellcheck(editor);
-        });
-
-        editor.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-                e.preventDefault();
-                if (e.shiftKey) performRedo();
-                else performUndo();
-                return;
-            }
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-                e.preventDefault();
-                performRedo();
-                return;
-            }
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                e.preventDefault();
-                promptSaveDraft();
-                return;
-            }
-            if (e.key === 'Tab') {
-                e.preventDefault();
-                document.execCommand('insertText', false, '    ');
-                return;
-            }
-            if (currentMode === 'Screenplay' && e.key === 'Enter') {
-                setTimeout(handleScreenplayFormatting, 10);
-            }
-        });
-
-        avContainer.addEventListener('input', () => {
-            syncPaginationMetrics();
-            triggerAutosave();
-            pushHistorySnapshot(false);
-        });
-
-        avContainer.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-                e.preventDefault();
-                if (e.shiftKey) performRedo();
-                else performUndo();
-                return;
-            }
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-                e.preventDefault();
-                performRedo();
-                return;
-            }
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-                e.preventDefault();
-                promptSaveDraft();
-            }
-        });
-
-        document.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-                const tag = document.activeElement && document.activeElement.tagName;
-                if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
-                    e.preventDefault();
-                    if (e.shiftKey) performRedo();
-                    else performUndo();
-                }
-            } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-                const tag = document.activeElement && document.activeElement.tagName;
-                if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
-                    e.preventDefault();
-                    performRedo();
-                }
-            }
-        });
-
-        window.addEventListener('DOMContentLoaded', () => {
             loadFontSetting();
-            ensureTypographySelectionValid();
-            loadSavedFontSize();
-            switchMode('Lyrics');
-            runNativeSpellcheck(editor);
-            syncPaginationMetrics();
-            pushHistorySnapshot(true);
+            renderDraftsList();
+
+            // If active editor is currently blank, load the restored autosave for the active mode
+            const activeText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
+            if (!activeText) {
+                loadContent(currentMode);
+                if (currentMode === 'Book') {
+                    syncBookModeUI();
+                } else if (currentMode === 'Lyrics') {
+                    updateLyricsTelemetry();
+                }
+                runNativeSpellcheck(editor);
+                syncPaginationMetrics();
+            }
+
+            alert(`Backup restored (${mergedDrafts.length} saved draft${mergedDrafts.length === 1 ? '' : 's'} available).`);
+        } catch (err) {
+            alert('Could not read backup file. Make sure it is a valid Draft Room .json backup.');
+        }
+    };
+    reader.readAsText(file);
+}
+
+function htmlToPlainText(htmlStr) {
+    const temp = document.createElement('div');
+    temp.innerHTML = stripSpellcheckMarkup(htmlStr || '');
+    return temp.innerText.replace(/\u200B/g, '').trim();
+}
+
+function exportTXT() {
+    let textContent = "";
+
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        textContent = bookChapters.map(chap => {
+            const body = htmlToPlainText(chap.content);
+            return `${chap.title.toUpperCase()}\n${'='.repeat(chap.title.length)}\n\n${body}`;
+        }).join('\n\n\n----------------------------------------\n\n\n');
+    } else if (currentMode === 'A/V') {
+        const rows = avRowsWrapper.querySelectorAll('.av-row');
+        rows.forEach((row, index) => {
+            const cells = row.querySelectorAll('.av-cell');
+            textContent += `[SCENE ${index + 1}]\nVISUAL: ${cells[0].innerText.trim()}\nAUDIO:  ${cells[1].innerText.trim()}\n----------------------------------------\n`;
         });
-    </script>
-</body>
-</html>
+    } else {
+        textContent = editor.innerText.replace(/\u200B/g, '');
+    }
+
+    const blob = new Blob([textContent], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `DraftRoom_${currentMode}_${Date.now()}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function exportPDF() {
+    closeSpellcheckPopup();
+    closeRichContextUI();
+
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        const originalHtml = editor.innerHTML;
+        const stitchedHtml = bookChapters.map((chap, idx) => {
+            const pageBreakStyle = idx > 0 ? 'page-break-before: always; margin-top: 32px;' : '';
+            return `<div style="${pageBreakStyle}"><h2 style="margin-bottom: 16px; font-weight: 700;">${chap.title}</h2>${stripSpellcheckMarkup(chap.content || '')}</div>`;
+        }).join('');
+
+        editor.innerHTML = stitchedHtml;
+        window.print();
+        editor.innerHTML = originalHtml;
+        runNativeSpellcheck(editor);
+        syncPaginationMetrics();
+        return;
+    }
+
+    window.print();
+}
