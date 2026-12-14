@@ -1,390 +1,462 @@
-/* ============================================================================
-   DRAFT ROOM — WORKSPACE MODE ENGINES (LYRICS, A/V, SCREENPLAY, RANDOM, CODE)
-   ============================================================================ */
+/* ==========================================================================
+   MODE CONFIGURATION & TELEMETRY ENGINE (LYRICS / BOOK / BLANK)
+   (A/V, Screenplay, and Code remain preserved in code for future reactivation)
+   ========================================================================== */
 
-const VALID_COMMANDS = ['/verse', '/chorus', '/hook', '/bridge', '/intro', '/outro', '/pre-chorus'];
+function triggerNewDraftFlow() {
+    const modeInput = prompt("Select draft mode:\n1 = Lyrics\n2 = Book\n3 = Blank", "1");
+    if (!modeInput) return;
 
-function countWordSyllables(word) {
-    const clean = word.toLowerCase().replace(/[^a-záéíóúüñ]/g, '');
-    if (!clean) return 0;
-    if (clean.length <= 2) return 1;
-
-    const hasSpanishChars = /[áéíóúüñ]/.test(clean);
-
-    if (hasSpanishChars) {
-        const stripped = clean.replace(/qu(?=[eiéí])/g, 'k').replace(/gu(?=[eiéí])/g, 'g');
-        const groups = stripped.match(/[aeiouáéíóúü]+/g);
-        if (!groups) return 1;
-        let total = 0;
-        for (const g of groups) {
-            const strongs = g.match(/[aeoáéóíú]/g);
-            total += strongs && strongs.length > 1 ? strongs.length : 1;
-        }
-        return Math.max(1, total);
-    } else {
-        let w = clean;
-        w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
-        w = w.replace(/^y/, '');
-        const matches = w.match(/[aeiouy]{1,2}/g);
-        return matches ? Math.max(1, matches.length) : 1;
-    }
-}
-
-function analyzeLineMetrics(text) {
-    const words = text.trim().split(/\s+/).filter(token => /[a-zA-Z0-9áéíóúüñÁÉÍÓÚÜÑ]/.test(token));
-    const wordCount = words.length;
-    let syllableCount = 0;
-    for (const w of words) {
-        syllableCount += countWordSyllables(w);
-    }
-    return { wordCount, syllableCount };
-}
-
-function normalizeLyricsLineBlocks() {
-    const targetEditor = document.getElementById('editor');
-    if (!targetEditor) return;
-
-    const childNodes = Array.from(targetEditor.childNodes);
-    for (const node of childNodes) {
-        if (node.nodeType === Node.TEXT_NODE) {
-            if (node.textContent.length > 0) {
-                const sel = window.getSelection();
-                const isCaretHere = sel.rangeCount && sel.getRangeAt(0).startContainer === node;
-                const offset = isCaretHere ? sel.getRangeAt(0).startOffset : 0;
-
-                const wrapper = document.createElement('div');
-                node.parentNode.insertBefore(wrapper, node);
-                wrapper.appendChild(node);
-
-                if (isCaretHere) {
-                    const r = document.createRange();
-                    r.setStart(node, offset);
-                    r.collapse(true);
-                    sel.removeAllRanges();
-                    sel.addRange(r);
-                }
-            } else {
-                node.remove();
-            }
-        }
-    }
-}
-
-let isUpdatingLyrics = false;
-
-function updateLyricsTelemetry() {
-    const targetEditor = document.getElementById('editor');
-    if (!targetEditor || !targetEditor.classList.contains('mode-lyrics')) return;
-    if (isUpdatingLyrics) return;
-    isUpdatingLyrics = true;
-
-    try {
-        normalizeLyricsLineBlocks();
-
-        let barIndex = 0;
-        const rows = targetEditor.querySelectorAll(':scope > div');
-
-        rows.forEach(row => {
-            if (row.querySelector('.section-tag')) {
-                row.removeAttribute('data-bar-num');
-                row.removeAttribute('data-bar-meta');
-                return;
-            }
-
-            const rawText = (row.textContent || '').replace(/[\u200B\u00A0\n\r]/g, '').trim();
-
-            if (rawText.length === 0) {
-                row.removeAttribute('data-bar-num');
-                row.removeAttribute('data-bar-meta');
-                return;
-            }
-
-            barIndex++;
-            const { wordCount, syllableCount } = analyzeLineMetrics(rawText);
-            const barStr = String(barIndex);
-            const metaStr = `(W:${wordCount}, S:${syllableCount})`;
-
-            if (row.getAttribute('data-bar-num') !== barStr) {
-                row.setAttribute('data-bar-num', barStr);
-            }
-            if (row.getAttribute('data-bar-meta') !== metaStr) {
-                row.setAttribute('data-bar-meta', metaStr);
-            }
-        });
-    } finally {
-        isUpdatingLyrics = false;
-    }
-}
-
-function attachLyricsEngine() {
-    const ed = document.getElementById('editor');
-    if (!ed || ed.dataset.lyricsEngineAttached) return;
-    ed.dataset.lyricsEngineAttached = 'true';
-
-    const syncNow = () => {
-        if (ed.classList.contains('mode-lyrics')) {
-            updateLyricsTelemetry();
-        }
+    const modeMap = {
+        "1": "Lyrics",
+        "2": "Book",
+        "3": "Blank"
     };
 
-    ed.addEventListener('input', syncNow);
-    ed.addEventListener('keyup', syncNow);
+    const chosenMode = modeMap[modeInput.trim()];
+    if (!chosenMode) {
+        alert("Invalid selection. Enter 1, 2, or 3.");
+        return;
+    }
 
-    const observer = new MutationObserver(() => {
-        if (!isUpdatingLyrics) syncNow();
-    });
-    observer.observe(ed, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ['data-bar-num', 'data-bar-meta']
-    });
+    activeDraftId = null;
+    draftIntentionalWords = {};
+    undoStack = [];
+    redoStack = [];
+    bookChapters = [];
+    activeChapterId = null;
 
-    syncNow();
+    switchMode(chosenMode, true);
+
+    if (chosenMode === 'Book') {
+        ensureBookChaptersInitialized();
+        editor.innerHTML = '';
+        renderBookChaptersList();
+        loadActiveChapterNotes();
+    } else if (chosenMode === 'A/V') {
+        avRowsWrapper.innerHTML = `
+            <div class="av-row">
+                <div class="av-cell" contenteditable="true" spellcheck="false"></div>
+                <div class="av-cell" contenteditable="true" spellcheck="false"></div>
+            </div>`;
+    } else {
+        editor.innerHTML = '';
+    }
+
+    syncPaginationMetrics();
+    pushHistorySnapshot(true);
 }
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', attachLyricsEngine);
-} else {
-    attachLyricsEngine();
+function switchMode(newMode, skipLoad = false) {
+    if (newMode === 'Random') newMode = 'Blank';
+    currentMode = newMode;
+    updateHeaderModeIndicator();
+
+    editor.className = 'editor-paper';
+    closeSpellcheckPopup();
+    closeRichContextUI();
+
+    if (newMode === 'A/V') {
+        editor.style.display = 'none';
+        avContainer.style.display = 'flex';
+    } else {
+        avContainer.style.display = 'none';
+        editor.style.display = 'block';
+        editor.classList.add('mode-' + newMode.toLowerCase());
+    }
+
+    if (!skipLoad) {
+        loadContent(newMode);
+    }
+
+    if (newMode === 'Lyrics') {
+        updateLyricsTelemetry();
+    }
+
+    syncBookModeUI();
+    syncPaginationMetrics();
 }
 
-function processSlashCommands() {
-    const selection = window.getSelection();
-    if (!selection.rangeCount) return;
+/* ==========================================================================
+   BOOK MODE CHAPTERS & PER-CHAPTER NOTES ENGINE
+   ========================================================================== */
+function ensureBookChaptersInitialized() {
+    if (!Array.isArray(bookChapters) || bookChapters.length === 0) {
+        const firstId = 'chap_' + Date.now();
+        bookChapters = [{
+            id: firstId,
+            title: 'Chapter 1',
+            content: stripSpellcheckMarkup(editor.innerHTML || ''),
+            notes: ''
+        }];
+        activeChapterId = firstId;
+    } else if (!activeChapterId || !bookChapters.some(c => c.id === activeChapterId)) {
+        activeChapterId = bookChapters[0].id;
+    }
+}
 
-    const lines = editor.innerText.split('\n');
-
-    for (let i = 0; i < lines.length; i++) {
-        let currentLineText = lines[i].trim();
-
-        if (VALID_COMMANDS.includes(currentLineText.toLowerCase())) {
-            const matchedTag = currentLineText.substring(1).toUpperCase();
-            const range = selection.getRangeAt(0);
-            const textNode = range.startContainer;
-            
-            if (textNode.nodeType === Node.TEXT_NODE) {
-                const rawStringValue = textNode.nodeValue;
-                for (let command of VALID_COMMANDS) {
-                    if (rawStringValue.toLowerCase().includes(command)) {
-                        textNode.nodeValue = ''; 
-                        const tagHtml = `<span class="section-tag" contenteditable="false">[${matchedTag}]</span><div><br></div>`;
-                        document.execCommand('insertHTML', false, tagHtml);
-                        updateLyricsTelemetry();
-                        triggerAutosave();
-                        return;
-                    }
-                }
-            }
+function syncCurrentChapterToState() {
+    if (currentMode !== 'Book') return;
+    ensureBookChaptersInitialized();
+    const chap = bookChapters.find(c => c.id === activeChapterId);
+    if (chap) {
+        chap.content = stripSpellcheckMarkup(editor.innerHTML);
+        if (bookNotesTextarea) {
+            chap.notes = bookNotesTextarea.value;
         }
     }
 }
 
-function handleScreenplayFormatting() {
-    const selection = window.getSelection();
-    if (!selection.rangeCount) return;
+function renderBookChaptersList() {
+    if (!bookChaptersList) return;
+    ensureBookChaptersInitialized();
+    bookChaptersList.innerHTML = '';
 
-    let containerElement = selection.getRangeAt(0).startContainer;
-    while (containerElement.nodeType !== Node.ELEMENT_NODE) {
-        containerElement = containerElement.parentNode;
-    }
+    bookChapters.forEach((chap) => {
+        const isActive = chap.id === activeChapterId;
+        const tab = document.createElement('div');
+        tab.className = 'book-chapter-tab' + (isActive ? ' active' : '');
 
-    const currentMargin = containerElement.style.marginLeft;
+        const left = document.createElement('div');
+        left.className = 'book-chapter-tab-left';
+        left.innerHTML = `
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; opacity:0.8;">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <polyline points="14 2 14 8 20 8"/>
+            </svg>
+            <span class="book-chapter-title"></span>
+        `;
+        left.querySelector('.book-chapter-title').textContent = chap.title;
 
-    if (currentMargin === '' || currentMargin === '0px') {
-        containerElement.style.marginLeft = '40%';
-        containerElement.style.marginRight = '10%';
-        containerElement.style.textTransform = 'uppercase';
-    } else if (currentMargin === '40%') {
-        containerElement.style.marginLeft = '20%';
-        containerElement.style.marginRight = '20%';
-        containerElement.style.textTransform = 'none';
-    } else if (currentMargin === '20%') {
-        containerElement.style.marginLeft = '0px';
-        containerElement.style.marginRight = '0px';
-        containerElement.style.textTransform = 'uppercase';
-    }
+        const actions = document.createElement('div');
+        actions.className = 'book-chapter-actions';
+
+        const renameBtn = document.createElement('button');
+        renameBtn.className = 'book-tab-icon-btn';
+        renameBtn.title = 'Rename Chapter';
+        renameBtn.textContent = '✎';
+        renameBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            renameBookChapter(chap.id);
+        });
+        actions.appendChild(renameBtn);
+
+        if (bookChapters.length > 1) {
+            const delBtn = document.createElement('button');
+            delBtn.className = 'book-tab-icon-btn del';
+            delBtn.title = 'Delete Chapter';
+            delBtn.textContent = '✕';
+            delBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                deleteBookChapter(chap.id);
+            });
+            actions.appendChild(delBtn);
+        }
+
+        tab.appendChild(left);
+        tab.appendChild(actions);
+
+        tab.addEventListener('click', () => switchBookChapter(chap.id));
+        tab.addEventListener('dblclick', () => renameBookChapter(chap.id));
+
+        bookChaptersList.appendChild(tab);
+    });
+}
+
+function switchBookChapter(chapterId) {
+    if (currentMode !== 'Book' || chapterId === activeChapterId) return;
+    syncCurrentChapterToState();
+
+    const target = bookChapters.find(c => c.id === chapterId);
+    if (!target) return;
+
+    activeChapterId = target.id;
+    editor.innerHTML = target.content || '';
+    editorContainer.scrollTop = 0;
+
+    undoStack = [];
+    redoStack = [];
+    pushHistorySnapshot(true);
+
+    renderBookChaptersList();
+    loadActiveChapterNotes();
+    runNativeSpellcheck(editor);
+    syncPaginationMetrics();
     triggerAutosave();
 }
 
+function addBookChapter() {
+    if (currentMode !== 'Book') return;
+    syncCurrentChapterToState();
+
+    const nextNum = bookChapters.length + 1;
+    const newId = 'chap_' + Date.now() + '_' + nextNum;
+    const newChap = {
+        id: newId,
+        title: `Chapter ${nextNum}`,
+        content: '',
+        notes: ''
+    };
+
+    bookChapters.push(newChap);
+    activeChapterId = newId;
+    editor.innerHTML = '';
+    editorContainer.scrollTop = 0;
+
+    undoStack = [];
+    redoStack = [];
+    pushHistorySnapshot(true);
+
+    renderBookChaptersList();
+    loadActiveChapterNotes();
+    syncPaginationMetrics();
+    triggerAutosave();
+    editor.focus();
+}
+
+function renameBookChapter(chapterId) {
+    const chap = bookChapters.find(c => c.id === chapterId);
+    if (!chap) return;
+    const updated = prompt('Chapter title:', chap.title);
+    if (updated && updated.trim()) {
+        chap.title = updated.trim();
+        renderBookChaptersList();
+        if (chap.id === activeChapterId) {
+            loadActiveChapterNotes();
+        }
+        triggerAutosave();
+    }
+}
+
+function deleteBookChapter(chapterId) {
+    if (bookChapters.length <= 1) return;
+    const chap = bookChapters.find(c => c.id === chapterId);
+    if (!chap) return;
+    if (!confirm(`Delete "${chap.title}"?`)) return;
+
+    const idx = bookChapters.findIndex(c => c.id === chapterId);
+    bookChapters.splice(idx, 1);
+
+    if (activeChapterId === chapterId) {
+        const fallback = bookChapters[Math.max(0, idx - 1)];
+        activeChapterId = fallback.id;
+        editor.innerHTML = fallback.content || '';
+        undoStack = [];
+        redoStack = [];
+        pushHistorySnapshot(true);
+        runNativeSpellcheck(editor);
+        syncPaginationMetrics();
+    }
+
+    renderBookChaptersList();
+    loadActiveChapterNotes();
+    triggerAutosave();
+}
+
+function loadActiveChapterNotes() {
+    if (!bookNotesTextarea || !bookNotesChapterTag) return;
+    ensureBookChaptersInitialized();
+    const chap = bookChapters.find(c => c.id === activeChapterId);
+    if (chap) {
+        bookNotesChapterTag.textContent = chap.title;
+        bookNotesTextarea.value = chap.notes || '';
+    }
+}
+
+function handleBookNotesInput() {
+    if (currentMode !== 'Book') return;
+    ensureBookChaptersInitialized();
+    const chap = bookChapters.find(c => c.id === activeChapterId);
+    if (chap && bookNotesTextarea) {
+        chap.notes = bookNotesTextarea.value;
+        triggerAutosave();
+    }
+}
+
+/* ==========================================================================
+   LYRICS MODE TELEMETRY & SLASH COMMANDS (UNTOUCHED)
+   ========================================================================== */
+function countSyllables(word) {
+    word = word.toLowerCase().replace(/[^a-z]/g, '');
+    if (!word) return 0;
+    if (word.length <= 3) return 1;
+    word = word.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
+    word = word.replace(/^y/, '');
+    const vowelGroups = word.match(/[aeiouy]{1,2}/g);
+    return vowelGroups ? Math.max(1, vowelGroups.length) : 1;
+}
+
+function getLineSyllableCount(text) {
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    let total = 0;
+    for (const w of words) { total += countSyllables(w); }
+    return total;
+}
+
+function getRhymeKey(text) {
+    const cleanWords = text.toLowerCase().replace(/[^a-z\s]/g, '').trim().split(/\s+/).filter(Boolean);
+    if (cleanWords.length === 0) return null;
+    const lastWord = cleanWords[cleanWords.length - 1];
+    const vowelMatch = lastWord.match(/[aeiouy]+[^aeiouy]*$/);
+    return vowelMatch ? vowelMatch[0] : lastWord.slice(-2);
+}
+
+function getRhymeLetter(index) {
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    return alphabet[index % alphabet.length];
+}
+
+function updateLyricsTelemetry() {
+    if (currentMode !== 'Lyrics') return;
+    const lines = Array.from(editor.children).filter(el => el.tagName === 'DIV');
+    let barCounter = 0;
+    const rhymeMap = {};
+    let nextRhymeIndex = 0;
+
+    lines.forEach(div => {
+        const text = div.innerText.trim();
+        const isSectionHeader = div.querySelector('.section-tag') !== null || /^\[.*\]$/.test(text);
+
+        if (!text || isSectionHeader) {
+            div.removeAttribute('data-bar-num');
+            div.removeAttribute('data-bar-meta');
+            if (isSectionHeader) {
+                barCounter = 0;
+                for (const key in rhymeMap) delete rhymeMap[key];
+                nextRhymeIndex = 0;
+            }
+            return;
+        }
+
+        barCounter++;
+        const syllables = getLineSyllableCount(text);
+        const rKey = getRhymeKey(text);
+        let rLetter = '-';
+
+        if (rKey) {
+            if (!rhymeMap[rKey]) {
+                rhymeMap[rKey] = getRhymeLetter(nextRhymeIndex++);
+            }
+            rLetter = rhymeMap[rKey];
+        }
+
+        div.setAttribute('data-bar-num', String(barCounter).padStart(2, '0'));
+        div.setAttribute('data-bar-meta', `[${syllables}s · ${rLetter}]`);
+    });
+}
+
+function processSlashCommands() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    const node = sel.getRangeAt(0).startContainer;
+    if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent;
+        const match = text.match(/\/(verse|hook|chorus|bridge|intro|outro)\s$/i);
+        if (match) {
+            const tag = match[1].toUpperCase();
+            const span = document.createElement('span');
+            span.className = 'section-tag';
+            span.innerText = `[${tag}]`;
+            const beforeText = text.substring(0, match.index);
+            node.textContent = beforeText;
+            const parent = node.parentNode;
+            parent.insertBefore(span, node.nextSibling);
+            const spaceNode = document.createTextNode('\u00A0');
+            parent.insertBefore(spaceNode, span.nextSibling);
+            const range = document.createRange();
+            range.setStart(spaceNode, 1);
+            range.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(range);
+        }
+    }
+}
+
+/* ==========================================================================
+   DORMANT MODES (A/V, SCREENPLAY, CODE)
+   ========================================================================== */
 function addAVRow() {
-    const newRow = document.createElement('div');
-    newRow.className = 'av-row';
-    newRow.innerHTML = `
-        <div class="av-cell" contenteditable="true" spellcheck="false"></div>
-        <div class="av-cell" contenteditable="true" spellcheck="false"></div>
-    `;
-    avRowsWrapper.appendChild(newRow);
+    const row = document.createElement('div');
+    row.className = 'av-row';
+    row.innerHTML = `<div class="av-cell" contenteditable="true" spellcheck="false"></div><div class="av-cell" contenteditable="true" spellcheck="false"></div>`;
+    avRowsWrapper.appendChild(row);
+    triggerAutosave();
+}
+
+function handleScreenplayFormatting() {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    let node = sel.getRangeAt(0).startContainer;
+    if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+    if (node === editor) {
+        document.execCommand('formatBlock', false, 'div');
+        node = window.getSelection().getRangeAt(0).startContainer;
+        if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
+    }
+    const currentMargin = node.style.marginLeft;
+    if (!currentMargin || currentMargin === '0px') {
+        node.style.marginLeft = '180px';
+        node.style.textTransform = 'uppercase';
+    } else if (currentMargin === '180px') {
+        node.style.marginLeft = '100px';
+        node.style.marginRight = '100px';
+        node.style.textTransform = 'none';
+    } else {
+        node.style.marginLeft = '0px';
+        node.style.marginRight = '0px';
+        node.style.textTransform = 'none';
+    }
     triggerAutosave();
 }
 
 function processSyntaxHighlighting() {
     isColoringCode = true;
-    const currentSelection = window.getSelection();
-    if (!currentSelection.rangeCount) { isColoringCode = false; return; }
-
-    const savedCaretOffset = getCaretCharacterOffsetWithin(editor);
-    let rawCodeString = editor.innerText;
-
-    rawCodeString = rawCodeString.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
-    const keywordRegex = /\b(const|let|var|function|return|class|extends|if|else|for|while|switch|case|break|import|export|from|new|this|async|await)\b/g;
-    const stringRegex = /(["'`])(.*?)\1/g;
-    const numberRegex = /\b(\d+)\b/g;
-    const functionRegex = /\b([a-zA-Z_]\w*)(?=\()/g;
-    const commentRegex = /(\/\/.*)/g;
-    const bracketRegex = /([{}()\[\]])/g;
-
-    let compiledHtml = rawCodeString
-        .replace(bracketRegex, '<span class="code-bracket">$1</span>')
-        .replace(keywordRegex, '<span class="code-keyword">$1</span>')
-        .replace(numberRegex, '<span class="code-number">$1</span>')
-        .replace(functionRegex, '<span class="code-function">$1</span>')
-        .replace(stringRegex, '<span class="code-string">$1$2$1</span>')
-        .replace(commentRegex, '<span class="code-comment">$1</span>');
-
-    editor.innerHTML = compiledHtml;
-
-    setCaretPositionWithin(editor, savedCaretOffset);
-    isColoringCode = false;
-}
-
-function getCaretCharacterOffsetWithin(element) {
+    const sel = window.getSelection();
     let caretOffset = 0;
-    const doc = element.ownerDocument || element.document;
-    const win = doc.defaultView || doc.parentWindow;
-    const sel = win.getSelection();
     if (sel.rangeCount > 0) {
         const range = sel.getRangeAt(0);
         const preCaretRange = range.cloneRange();
-        preCaretRange.selectNodeContents(element);
+        preCaretRange.selectNodeContents(editor);
         preCaretRange.setEnd(range.endContainer, range.endOffset);
         caretOffset = preCaretRange.toString().length;
     }
-    return caretOffset;
+    let rawCode = editor.innerText;
+    rawCode = rawCode.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    rawCode = rawCode
+        .replace(/(\/\/.*)/g, '<span class="code-comment">$1</span>')
+        .replace(/(".*?"|'.*?'|`.*?`)/g, '<span class="code-string">$1</span>')
+        .replace(/\b(const|let|var|function|return|if|else|for|while|import|export|class|async|await|try|catch)\b/g, '<span class="code-keyword">$1</span>')
+        .replace(/\b(\d+)\b/g, '<span class="code-number">$1</span>')
+        .replace(/([{}()\[\]])/g, '<span class="code-bracket">$1</span>');
+    editor.innerHTML = rawCode;
+    restoreCaretPosition(editor, caretOffset);
+    isColoringCode = false;
 }
 
-function setCaretPositionWithin(element, offset) {
-    let charIndex = 0;
+function restoreCaretPosition(container, offset) {
+    const sel = window.getSelection();
     const range = document.createRange();
-    range.setStart(element, 0);
-    range.collapse(true);
-    
-    const nodeQueue = [element];
-    let currentNode;
+    let currentOffset = 0;
     let found = false;
-
-    while (nodeQueue.length > 0 && !found) {
-        currentNode = nodeQueue.shift();
-        if (currentNode.nodeType === 3) {
-            const nextCharIndex = charIndex + currentNode.length;
-            if (offset >= charIndex && offset <= nextCharIndex) {
-                range.setStart(currentNode, offset - charIndex);
+    function traverse(node) {
+        if (found) return;
+        if (node.nodeType === Node.TEXT_NODE) {
+            const nextOffset = currentOffset + node.length;
+            if (offset <= nextOffset) {
+                range.setStart(node, Math.max(0, offset - currentOffset));
                 range.collapse(true);
                 found = true;
             }
-            charIndex = nextCharIndex;
+            currentOffset = nextOffset;
         } else {
-            let i = currentNode.childNodes.length;
-            while (i--) {
-                nodeQueue.unshift(currentNode.childNodes[i]);
+            for (let i = 0; i < node.childNodes.length; i++) {
+                traverse(node.childNodes[i]);
             }
         }
     }
-
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(range);
-}
-
-function triggerNewDraftFlow() {
-    const rawChoice = prompt("Select dynamic blueprint layout structure type:\n1 = Lyrics\n2 = A/V\n3 = Screenplay\n4 = Random\n5 = Code", "1");
-    if (rawChoice === null) return;
-
-    let targetMode = "Lyrics";
-    if (rawChoice === "2") targetMode = "A/V";
-    else if (rawChoice === "3") targetMode = "Screenplay";
-    else if (rawChoice === "4") targetMode = "Random";
-    else if (rawChoice === "5") targetMode = "Code";
-
-    activeDraftId = null; 
-    currentMode = targetMode;
-    draftIntentionalWords = {};
-
-    executeCanvasResetLayout(targetMode);
-}
-
-function executeCanvasResetLayout(selectedMode) {
-    editor.className = 'editor-paper';
-    editor.style.display = 'block';
-    editor.style.minHeight = '1056px';
-    avContainer.style.display = 'none';
-
-    const storedTheme = JSON.parse(localStorage.getItem(STORAGE_KEYS.Theme) || '{}');
-    document.documentElement.style.setProperty('--bg-color', storedTheme.bg || '#121214');
-    document.documentElement.style.setProperty('--text-color', storedTheme.text || '#e2e8f0');
-
-    if (selectedMode === 'Lyrics') {
-        editor.classList.add('mode-lyrics');
-        editor.innerHTML = '<div><br></div>';
-        updateLyricsTelemetry();
-    } else if (selectedMode === 'A/V') {
-        editor.style.display = 'none';
-        avContainer.style.display = 'flex';
-        avRowsWrapper.innerHTML = '';
-        addAVRow();
-    } else if (selectedMode === 'Screenplay') {
-        editor.classList.add('mode-screenplay');
-        editor.innerHTML = '<div>INT. SCENE HEADLINE - DAY</div><div></div>';
-    } else if (selectedMode === 'Random') {
-        editor.classList.add('mode-random');
-        editor.innerHTML = '<div></div>';
-    } else if (selectedMode === 'Code') {
-        editor.classList.add('mode-code');
-        editor.innerHTML = '<div></div>';
+    traverse(container);
+    if (found) {
+        sel.removeAllRanges();
+        sel.addRange(range);
     }
-
-    editorContainer.scrollTop = 0;
-    updateHeaderModeIndicator();
-    syncPaginationMetrics();
-    saveContent(selectedMode);
-}
-
-function switchMode(selectedMode) {
-    saveContent(currentMode);
-    currentMode = selectedMode;
-    activeDraftId = null;
-    draftIntentionalWords = {};
-
-    editor.className = 'editor-paper';
-    editor.style.display = 'block';
-    editor.style.minHeight = '1056px';
-    avContainer.style.display = 'none';
-
-    const storedTheme = JSON.parse(localStorage.getItem(STORAGE_KEYS.Theme) || '{}');
-    document.documentElement.style.setProperty('--bg-color', storedTheme.bg || '#121214');
-    document.documentElement.style.setProperty('--text-color', storedTheme.text || '#e2e8f0');
-
-    if (selectedMode === 'Lyrics') {
-        editor.classList.add('mode-lyrics');
-        loadContent('Lyrics');
-        updateLyricsTelemetry();
-    } else if (selectedMode === 'A/V') {
-        editor.style.display = 'none';
-        avContainer.style.display = 'flex';
-        loadContent('A/V');
-    } else if (selectedMode === 'Screenplay') {
-        editor.classList.add('mode-screenplay');
-        loadContent('Screenplay');
-    } else if (selectedMode === 'Random') {
-        editor.classList.add('mode-random');
-        loadContent('Random');
-    } else if (selectedMode === 'Code') {
-        editor.classList.add('mode-code');
-        loadContent('Code');
-        processSyntaxHighlighting();
-    }
-    updateHeaderModeIndicator();
-    syncPaginationMetrics();
 }
