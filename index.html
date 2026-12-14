@@ -309,7 +309,6 @@
             border: 1px solid var(--border-color);
             border-radius: 4px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-            /* Repeating page-break visual dividers every 1056px */
             background-image: repeating-linear-gradient(
                 to bottom,
                 var(--bg-color) 0px,
@@ -345,6 +344,46 @@
         /* LYRICS, RANDOM AND CODE MODE */
         .editor-paper.mode-lyrics, .editor-paper.mode-random, .editor-paper.mode-code {
             white-space: pre-wrap;
+        }
+
+        /* =====================================================================
+           LYRICS-ONLY WORKSPACE ENHANCEMENTS (Bar Numbers + Superscript Metrics)
+           ===================================================================== */
+        .editor-paper.mode-lyrics {
+            padding-left: 84px; /* Subtle room for left bar number gutter */
+        }
+
+        .editor-paper.mode-lyrics > div {
+            position: relative;
+            min-height: 1.5em;
+        }
+
+        /* Left Bar Number Gutter (Only rendered on lines with actual lyrics) */
+        .editor-paper.mode-lyrics > div[data-bar-num]::before {
+            content: attr(data-bar-num);
+            position: absolute;
+            left: -52px;
+            width: 36px;
+            text-align: right;
+            color: #52525b;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78em;
+            user-select: none;
+            pointer-events: none;
+        }
+
+        /* Superscript Word & Syllable Telemetry (Non-intrusive charcoal exponent) */
+        .editor-paper.mode-lyrics > div[data-bar-meta]::after {
+            content: " " attr(data-bar-meta);
+            color: #3f3f46;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68em;
+            vertical-align: super;
+            line-height: 0;
+            margin-left: 6px;
+            letter-spacing: 0.3px;
+            user-select: none;
+            pointer-events: none;
         }
 
         /* Special Engine Modifications for Code Canvas Matrix */
@@ -490,6 +529,10 @@
                 padding: 0 !important;
                 max-width: 100% !important;
                 min-height: auto !important;
+            }
+            .editor-paper.mode-lyrics > div[data-bar-num]::before,
+            .editor-paper.mode-lyrics > div[data-bar-meta]::after {
+                display: none !important;
             }
             .editor-paper.mode-screenplay {
                 color: #111111 !important;
@@ -669,6 +712,9 @@
         const VALID_COMMANDS = ['/verse', '/chorus', '/hook', '/bridge', '/intro', '/outro', '/pre-chorus'];
 
         window.addEventListener('DOMContentLoaded', () => {
+            // Enforce div paragraph separator across browsers so each line maps cleanly
+            try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
+
             loadThemeSettings();
             loadFontSetting();
             loadContent(currentMode);
@@ -678,7 +724,109 @@
             setupGlobalShortcuts();
             updateHeaderModeIndicator();
             syncPaginationMetrics();
+            if (currentMode === 'Lyrics') updateLyricsTelemetry();
         });
+
+        /* =====================================================================
+           LYRICS BAR COUNTER & WORD/SYLLABLE ENGINE (English + Spanish)
+           ===================================================================== */
+        function countWordSyllables(word) {
+            const clean = word.toLowerCase().replace(/[^a-záéíóúüñ]/g, '');
+            if (!clean) return 0;
+            if (clean.length <= 2) return 1;
+
+            // Detect Spanish accented characters or ñ to apply Spanish vowel-cluster rules
+            const hasSpanishChars = /[áéíóúüñ]/.test(clean);
+
+            if (hasSpanishChars) {
+                // Spanish rules: strong vowels (a,e,o,á,é,ó,í,ú) split hiatus; weak vowels (i,u,ü) merge into diphthongs
+                const stripped = clean.replace(/qu(?=[eiéí])/g, 'k').replace(/gu(?=[eiéí])/g, 'g');
+                const groups = stripped.match(/[aeiouáéíóúü]+/g);
+                if (!groups) return 1;
+                let total = 0;
+                for (const g of groups) {
+                    const strongs = g.match(/[aeoáéóíú]/g);
+                    total += strongs && strongs.length > 1 ? strongs.length : 1;
+                }
+                return Math.max(1, total);
+            } else {
+                // English heuristic syllable counter
+                let w = clean;
+                w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '');
+                w = w.replace(/^y/, '');
+                const matches = w.match(/[aeiouy]{1,2}/g);
+                return matches ? Math.max(1, matches.length) : 1;
+            }
+        }
+
+        function analyzeLineMetrics(text) {
+            const words = text.trim().split(/\s+/).filter(token => /[a-zA-Z0-9áéíóúüñÁÉÍÓÚÜÑ]/.test(token));
+            const wordCount = words.length;
+            let syllableCount = 0;
+            for (const w of words) {
+                syllableCount += countWordSyllables(w);
+            }
+            return { wordCount, syllableCount };
+        }
+
+        function normalizeLyricsLineBlocks() {
+            // Wrap any bare top-level text nodes into <div> elements so every line has its own row container
+            const childNodes = Array.from(editor.childNodes);
+            for (const node of childNodes) {
+                if (node.nodeType === Node.TEXT_NODE) {
+                    if (node.textContent.length > 0) {
+                        const sel = window.getSelection();
+                        const isCaretHere = sel.rangeCount && sel.getRangeAt(0).startContainer === node;
+                        const offset = isCaretHere ? sel.getRangeAt(0).startOffset : 0;
+
+                        const wrapper = document.createElement('div');
+                        node.parentNode.insertBefore(wrapper, node);
+                        wrapper.appendChild(node);
+
+                        if (isCaretHere) {
+                            const r = document.createRange();
+                            r.setStart(node, offset);
+                            r.collapse(true);
+                            sel.removeAllRanges();
+                            sel.addRange(r);
+                        }
+                    } else {
+                        node.remove();
+                    }
+                }
+            }
+        }
+
+        function updateLyricsTelemetry() {
+            if (currentMode !== 'Lyrics') return;
+            normalizeLyricsLineBlocks();
+
+            let barIndex = 0;
+            const rows = editor.querySelectorAll(':scope > div');
+
+            rows.forEach(row => {
+                // Skip structural tags like [VERSE], [CHORUS], [HOOK]
+                if (row.querySelector('.section-tag')) {
+                    row.removeAttribute('data-bar-num');
+                    row.removeAttribute('data-bar-meta');
+                    return;
+                }
+
+                const rawText = row.innerText.replace(/\u200B/g, '').trim();
+
+                // Empty lines do NOT increment bar count and show no metadata
+                if (rawText.length === 0) {
+                    row.removeAttribute('data-bar-num');
+                    row.removeAttribute('data-bar-meta');
+                    return;
+                }
+
+                barIndex++;
+                const { wordCount, syllableCount } = analyzeLineMetrics(rawText);
+                row.setAttribute('data-bar-num', barIndex);
+                row.setAttribute('data-bar-meta', `(W:${wordCount}, S:${syllableCount})`);
+            });
+        }
 
         /* Keeps the active cursor comfortably away from the bottom monitor edge */
         function maintainCursorBreathingRoom() {
@@ -689,7 +837,6 @@
             range.collapse(true);
             let rect = range.getBoundingClientRect();
 
-            // Fallback when caret is on an empty line with zero rect height
             if (rect.top === 0 && rect.bottom === 0) {
                 const startNode = range.startContainer;
                 const el = startNode.nodeType === 1 ? startNode : startNode.parentElement;
@@ -698,7 +845,7 @@
 
             if (rect && rect.bottom > 0) {
                 const containerRect = editorContainer.getBoundingClientRect();
-                const bottomComfortZone = containerRect.bottom - 180; // Keeps at least 180px of cushion below cursor
+                const bottomComfortZone = containerRect.bottom - 180;
 
                 if (rect.bottom > bottomComfortZone) {
                     const scrollOffset = rect.bottom - bottomComfortZone;
@@ -785,7 +932,6 @@
                     }
                 }
 
-                // Nudge scroll cushion right after keystrokes
                 requestAnimationFrame(() => {
                     maintainCursorBreathingRoom();
                 });
@@ -795,6 +941,7 @@
                 triggerAutosave();
                 if (currentMode === 'Lyrics') {
                     processSlashCommands();
+                    updateLyricsTelemetry();
                 }
                 if (currentMode === 'Code' && !isColoringCode) {
                     processSyntaxHighlighting();
@@ -874,7 +1021,8 @@
 
             if (selectedMode === 'Lyrics') {
                 editor.classList.add('mode-lyrics');
-                editor.innerHTML = '<div></div>';
+                editor.innerHTML = '<div><br></div>';
+                updateLyricsTelemetry();
             } else if (selectedMode === 'A/V') {
                 editor.style.display = 'none';
                 avContainer.style.display = 'flex';
@@ -918,6 +1066,7 @@
             if (selectedMode === 'Lyrics') {
                 editor.classList.add('mode-lyrics');
                 loadContent('Lyrics');
+                updateLyricsTelemetry();
             } else if (selectedMode === 'A/V') {
                 editor.style.display = 'none';
                 avContainer.style.display = 'flex';
@@ -1037,6 +1186,7 @@
                                 textNode.nodeValue = ''; 
                                 const tagHtml = `<span class="section-tag" contenteditable="false">[${matchedTag}]</span><div><br></div>`;
                                 document.execCommand('insertHTML', false, tagHtml);
+                                updateLyricsTelemetry();
                                 triggerAutosave();
                                 return;
                             }
@@ -1123,6 +1273,7 @@
                 addAVRow();
             } else {
                 editor.innerHTML = storedData || (mode === 'Screenplay' ? '<div>INT. SCENE HEADLINE - DAY</div><div></div>' : '<div></div>');
+                if (mode === 'Lyrics') updateLyricsTelemetry();
             }
             syncPaginationMetrics();
         }
@@ -1250,6 +1401,7 @@
             if (currentMode === 'Lyrics') {
                 editor.classList.add('mode-lyrics');
                 editor.innerHTML = targetedRecord.payload;
+                updateLyricsTelemetry();
             } else if (currentMode === 'A/V') {
                 editor.style.display = 'none';
                 avContainer.style.display = 'flex';
