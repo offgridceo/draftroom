@@ -854,7 +854,6 @@
             if (currentMode === 'Lyrics') updateLyricsTelemetry();
             runNativeSpellcheck(editor);
 
-            // Capture initial baseline snapshot for Undo
             setTimeout(() => pushHistorySnapshot(true), 120);
         });
 
@@ -1079,6 +1078,17 @@
             rtHighlightBtn.classList.remove('active');
         }
 
+        function hasAncestorUnderline(node) {
+            let cur = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+            while (cur && cur !== editor && !cur.classList.contains('av-cell')) {
+                if (cur.tagName === 'U') return true;
+                const inlineDeco = cur.style ? (cur.style.textDecorationLine || cur.style.textDecoration || '') : '';
+                if (inlineDeco.includes('underline')) return true;
+                cur = cur.parentElement;
+            }
+            return false;
+        }
+
         function getSelectionComputedState(range) {
             let node = range.commonAncestorContainer;
             if (node.nodeType === Node.TEXT_NODE) node = node.parentElement;
@@ -1088,8 +1098,7 @@
             const weight = parseInt(cs.fontWeight, 10);
             const isBold = cs.fontWeight === 'bold' || (!isNaN(weight) && weight >= 600);
             const isItalic = cs.fontStyle === 'italic';
-            const deco = cs.textDecorationLine || cs.textDecoration || '';
-            const isUnderline = deco.includes('underline');
+            const isUnderline = hasAncestorUnderline(node);
 
             let styleName = 'Normal text';
             const styleEl = node.closest('[data-dr-style]');
@@ -1100,18 +1109,90 @@
             return { isBold, isItalic, isUnderline, styleName };
         }
 
+        function cleanupEmptyFormatSpans(rootContainer) {
+            if (!rootContainer) return;
+            rootContainer.querySelectorAll('.dr-fmt').forEach(el => {
+                const cleanText = el.textContent.replace(/\u200B/g, '');
+                if (cleanText.length === 0) {
+                    el.remove();
+                    return;
+                }
+                // Strip padding/background if transparent so lines never shift horizontally
+                if (!el.style.backgroundColor || el.style.backgroundColor === 'transparent') {
+                    el.style.backgroundColor = '';
+                    el.style.padding = '';
+                    el.style.borderRadius = '';
+                }
+                // If span has zero inline styles left, unwrap it cleanly
+                if (!el.getAttribute('style') || el.getAttribute('style').trim() === '') {
+                    el.replaceWith(...el.childNodes);
+                }
+            });
+            rootContainer.normalize();
+        }
+
         function applyIsolatedFormat(type, value = null) {
             if (!savedSelectionRange || savedSelectionRange.collapsed) return;
 
-            // Save pre-format state so Ctrl+Z undoes this formatting action cleanly
             pushHistorySnapshot(true);
+
+            const rootContainer = (savedSelectionRange.commonAncestorContainer.nodeType === Node.TEXT_NODE
+                ? savedSelectionRange.commonAncestorContainer.parentElement
+                : savedSelectionRange.commonAncestorContainer
+            ).closest('#editor, .av-cell') || editor;
 
             const sel = window.getSelection();
             sel.removeAllRanges();
             sel.addRange(savedSelectionRange);
 
             const currentState = getSelectionComputedState(savedSelectionRange);
+
+            // Special handling for Underline removal: CSS text-decoration on an ancestor CANNOT be overridden
+            // by a child span, so we split/unwrap any underlined ancestor around the selection first.
+            if (type === 'underline' && currentState.isUnderline) {
+                let anc = savedSelectionRange.commonAncestorContainer;
+                if (anc.nodeType === Node.TEXT_NODE) anc = anc.parentElement;
+                while (anc && anc !== rootContainer) {
+                    const parent = anc.parentElement;
+                    const deco = anc.style ? (anc.style.textDecorationLine || anc.style.textDecoration || '') : '';
+                    if (anc.tagName === 'U' || deco.includes('underline')) {
+                        if (anc.tagName === 'U') {
+                            anc.replaceWith(...anc.childNodes);
+                        } else {
+                            anc.style.textDecoration = '';
+                            anc.style.textDecorationLine = '';
+                            anc.style.textUnderlineOffset = '';
+                        }
+                    }
+                    anc = parent;
+                }
+                const extracted = savedSelectionRange.extractContents();
+                extracted.querySelectorAll('u').forEach(u => u.replaceWith(...u.childNodes));
+                extracted.querySelectorAll('[style*="text-decoration"]').forEach(el => {
+                    el.style.textDecoration = '';
+                    el.style.textDecorationLine = '';
+                    el.style.textUnderlineOffset = '';
+                });
+                savedSelectionRange.insertNode(extracted);
+                sel.removeAllRanges();
+                cleanupEmptyFormatSpans(rootContainer);
+                savedSelectionRange = null;
+                closeRichContextUI();
+                if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                syncPaginationMetrics();
+                pushHistorySnapshot(true);
+                triggerAutosave();
+                return;
+            }
+
             const extracted = savedSelectionRange.extractContents();
+            // Strip any stale zero-width spaces from inside extracted content so they never stack
+            const walker = document.createTreeWalker(extracted, NodeFilter.SHOW_TEXT);
+            let tn;
+            while ((tn = walker.nextNode())) {
+                tn.nodeValue = tn.nodeValue.replace(/\u200B/g, '');
+            }
+
             const span = document.createElement('span');
             span.className = 'dr-fmt';
             span.appendChild(extracted);
@@ -1125,9 +1206,8 @@
                 span.querySelectorAll('[style*="font-style"]').forEach(el => el.style.fontStyle = '');
                 span.style.fontStyle = currentState.isItalic ? 'normal' : 'italic';
             } else if (type === 'underline') {
-                span.querySelectorAll('[style*="text-decoration"]').forEach(el => el.style.textDecoration = '');
-                span.style.textDecoration = currentState.isUnderline ? 'none' : 'underline';
-                if (!currentState.isUnderline) span.style.textUnderlineOffset = '3px';
+                span.style.textDecoration = 'underline';
+                span.style.textUnderlineOffset = '3px';
             } else if (type === 'color') {
                 span.querySelectorAll('[style*="color"]').forEach(el => el.style.color = '');
                 if (value === 'reset') {
@@ -1145,17 +1225,17 @@
                     el.style.borderRadius = '';
                 });
                 if (value === 'reset') {
-                    span.style.backgroundColor = 'transparent';
-                    span.style.padding = '0';
+                    span.style.backgroundColor = '';
+                    span.style.padding = '';
+                    span.style.borderRadius = '';
                 } else {
                     span.style.backgroundColor = value;
-                    span.style.padding = '1px 3px';
+                    span.style.padding = '0 2px';
                     span.style.borderRadius = '3px';
                     rtHighlightIndicator.style.backgroundColor = value;
                     saveRecentColor(value);
                 }
             } else if (type === 'textStyle') {
-                // Strip any previous Title/Subtitle/Heading sizes & weights so styles replace instead of stacking
                 span.querySelectorAll('[data-dr-style], [style*="font-size"]').forEach(el => {
                     el.removeAttribute('data-dr-style');
                     el.style.fontSize = '';
@@ -1189,7 +1269,7 @@
                 }
             }
 
-            // Insert styled span + a clean zero-width anchor OUTSIDE the span so future typing is normal text
+            // Insert styled span + a single clean exit anchor outside the span
             const exitAnchor = document.createTextNode('\u200B');
             savedSelectionRange.insertNode(exitAnchor);
             savedSelectionRange.insertNode(span);
@@ -1200,6 +1280,7 @@
             sel.removeAllRanges();
             sel.addRange(afterRange);
 
+            cleanupEmptyFormatSpans(rootContainer);
             savedSelectionRange = null;
             closeRichContextUI();
             if (currentMode === 'Lyrics') updateLyricsTelemetry();
@@ -1288,7 +1369,6 @@
 
                     savedSelectionRange = sel.getRangeAt(0).cloneRange();
 
-                    // Reflect active state of B / I / U and current style label on the bar
                     const state = getSelectionComputedState(savedSelectionRange);
                     rtBoldBtn.classList.toggle('toggled-on', state.isBold);
                     rtItalicBtn.classList.toggle('toggled-on', state.isItalic);
