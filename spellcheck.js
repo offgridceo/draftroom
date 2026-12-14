@@ -1,5 +1,5 @@
 /* ============================================================================
-   DRAFT ROOM — BILINGUAL SPELLCHECK ENGINE & 3-OPTION POPUP CONTROLLER
+   DRAFT ROOM — BILINGUAL SPELLCHECK ENGINE & MULTI-SUGGESTION POPUP CONTROLLER
    ============================================================================ */
 
 const LEX = window.DRAFTROOM_LEXICON || {
@@ -31,24 +31,46 @@ const UNCENSORED_EXTRA_WORDS = new Set([
     "joder", "jodido", "jodida", "coño", "carajo", "marica", "maricon", "maricón", "maricones", "joto", "jotos",
     "mamon", "mamón", "mamona", "mamada", "mamadas", "mames", "no mames", "wey", "weyes", "guey", "güey", "neta", "chido", "chida",
 
-    // Common everyday & digital words not in compact base dictionaries
+    // Common everyday & digital words
     "chat", "chats", "chatted", "chatting", "friction", "billi", "billes", "demo", "demos",
     "scam", "scams", "scammed", "scammer", "scammers", "scamming",
     "nude", "nudes", "gullible", "polish", "polishing", "polished",
     "vibe", "vibes", "coded", "coding", "gmail", "gmails", "screenshot", "screenshots",
     "influencer", "influencers", "paypal", "venmo", "cashapp", "zelle", "crypto", "tiktok", "youtube", "instagram", "facebook",
-    "okay", "ok", "gonna", "wanna", "gotta", "kinda", "sorta", "idk", "tbh", "rn", "af", "asf", "lmao", "lmfao", "lol", "wtf", "stfu"
+    "okay", "ok", "gonna", "wanna", "gotta", "kinda", "sorta", "idk", "tbh", "rn", "af", "asf", "lmao", "lmfao", "lol", "wtf", "stfu",
+    "brought", "bought", "thought", "through", "though", "enough", "tough", "rough"
 ]);
 
-// High-confidence common English & Spanish typos (always flagged)
+// High-confidence common English & Spanish typos
 const EXTRA_TYPOS = {
-    "porblem": "problem", "problme": "problem", "recieve": "receive", "beleive": "believe",
-    "seperate": "separate", "definately": "definitely", "occured": "occurred", "untill": "until",
-    "wich": "which", "thier": "their", "teh": "the", "becuase": "because", "beacuse": "because",
-    "alot": "a lot", "tommorow": "tomorrow", "wierd": "weird", "freind": "friend", "freinds": "friends",
-    "busines": "business", "bussiness": "business", "markting": "marketing", "marketting": "marketing",
-    "realisticaly": "realistically", "actualy": "actually", "basicly": "basically", "probly": "probably",
-    "sells": "sales"
+    "porblem": ["problem"],
+    "problme": ["problem"],
+    "brught": ["brought", "bought"],
+    "recieve": ["receive"],
+    "beleive": ["believe"],
+    "seperate": ["separate"],
+    "definately": ["definitely"],
+    "occured": ["occurred"],
+    "untill": ["until"],
+    "wich": ["which"],
+    "thier": ["their"],
+    "teh": ["the"],
+    "becuase": ["because"],
+    "beacuse": ["because"],
+    "alot": ["a lot"],
+    "tommorow": ["tomorrow"],
+    "wierd": ["weird"],
+    "freind": ["friend"],
+    "freinds": ["friends"],
+    "busines": ["business"],
+    "bussiness": ["business"],
+    "markting": ["marketing"],
+    "marketting": ["marketing"],
+    "realisticaly": ["realistically"],
+    "actualy": ["actually"],
+    "basicly": ["basically"],
+    "probly": ["probably"],
+    "sells": ["sales"]
 };
 
 function levenshteinDistance(a, b) {
@@ -73,7 +95,6 @@ function matchCasePattern(original, suggestion) {
 function isKnownEnglishWord(lower) {
     if (LEX.en.has(lower) || UNCENSORED_EXTRA_WORDS.has(lower)) return true;
 
-    // Handle all standard English contractions: I'll, I'm, I've, I'd, we'll, you're, don't, etc.
     if (/^[a-z]+'(s|t|re|ve|ll|d|m)$/.test(lower)) {
         const base = lower.split("'")[0];
         const validPronounsAndAux = [
@@ -142,8 +163,30 @@ function detectContextLanguage(lineText, fullDraftText) {
     return esScore > enScore ? 'es' : 'en';
 }
 
+function collectBestCandidates(lower, wordList) {
+    const matches = [];
+    const seen = new Set();
+
+    for (let i = 0; i < wordList.length; i++) {
+        const cand = wordList[i];
+        if (seen.has(cand)) continue;
+        if (Math.abs(cand.length - lower.length) > 1 || cand[0] !== lower[0]) continue;
+        if (levenshteinDistance(lower, cand) === 1) {
+            seen.add(cand);
+            // Rank higher if first 2 letters and last letter match the writer's input
+            let score = 0;
+            if (cand[1] === lower[1]) score += 2;
+            if (cand[cand.length - 1] === lower[lower.length - 1]) score += 1;
+            matches.push({ word: cand, score });
+        }
+    }
+
+    matches.sort((a, b) => b.score - a.score);
+    return matches.slice(0, 3).map(m => m.word);
+}
+
+// Returns an array of 1–3 plausible suggestions, or null if the word is valid
 function evaluateWordSpelling(rawWord, lineText = '', fullDraftText = '') {
-    // Ignore short words, numbers, and ALL-CAPS brand names/acronyms (META, RUMBO, GEMINI, MXN)
     if (rawWord.length <= 2 || /\d/.test(rawWord)) return null;
     if (rawWord === rawWord.toUpperCase() && rawWord.length >= 2) return null;
 
@@ -151,28 +194,30 @@ function evaluateWordSpelling(rawWord, lineText = '', fullDraftText = '') {
     if ((draftIntentionalWords[lower] || 0) >= 2) return null;
     if (isKnownEnglishWord(lower) || isKnownSpanishWord(lower)) return null;
 
-    // Direct known typo map check first
-    if (EXTRA_TYPOS[lower]) return matchCasePattern(rawWord, EXTRA_TYPOS[lower]);
+    if (EXTRA_TYPOS[lower]) {
+        return EXTRA_TYPOS[lower].map(s => matchCasePattern(rawWord, s));
+    }
 
     const lang = detectContextLanguage(lineText, fullDraftText);
     if (lang === 'en') {
-        if (LEX.enTypos[lower]) return matchCasePattern(rawWord, LEX.enTypos[lower]);
-        // Only fuzzy-match longer words (6+ chars) to avoid false flags on valid short/medium words
+        if (LEX.enTypos[lower]) {
+            const extra = lower.length >= 6 ? collectBestCandidates(lower, LEX.enArray) : [];
+            const merged = Array.from(new Set([LEX.enTypos[lower], ...extra])).slice(0, 3);
+            return merged.map(s => matchCasePattern(rawWord, s));
+        }
         if (lower.length >= 6) {
-            for (let i = 0; i < LEX.enArray.length; i++) {
-                const cand = LEX.enArray[i];
-                if (Math.abs(cand.length - lower.length) > 1 || cand[0] !== lower[0]) continue;
-                if (levenshteinDistance(lower, cand) === 1) return matchCasePattern(rawWord, cand);
-            }
+            const cands = collectBestCandidates(lower, LEX.enArray);
+            if (cands.length > 0) return cands.map(s => matchCasePattern(rawWord, s));
         }
     } else {
-        if (LEX.esTypos[lower]) return matchCasePattern(rawWord, LEX.esTypos[lower]);
+        if (LEX.esTypos[lower]) {
+            const extra = lower.length >= 6 ? collectBestCandidates(lower, LEX.esArray) : [];
+            const merged = Array.from(new Set([LEX.esTypos[lower], ...extra])).slice(0, 3);
+            return merged.map(s => matchCasePattern(rawWord, s));
+        }
         if (lower.length >= 6) {
-            for (let i = 0; i < LEX.esArray.length; i++) {
-                const cand = LEX.esArray[i];
-                if (Math.abs(cand.length - lower.length) > 1 || cand[0] !== lower[0]) continue;
-                if (levenshteinDistance(lower, cand) === 1) return matchCasePattern(rawWord, cand);
-            }
+            const cands = collectBestCandidates(lower, LEX.esArray);
+            if (cands.length > 0) return cands.map(s => matchCasePattern(rawWord, s));
         }
     }
     return null;
@@ -271,13 +316,14 @@ function runNativeSpellcheck(targetRoot) {
             const start = match.index;
             const end = start + word.length;
             const skipCurrentWord = isTouchingCaretAtEnd && end === text.length;
-            const suggestion = skipCurrentWord ? null : evaluateWordSpelling(word, lineText, fullText);
+            const suggestions = skipCurrentWord ? null : evaluateWordSpelling(word, lineText, fullText);
 
-            if (suggestion) {
+            if (suggestions && suggestions.length > 0) {
                 if (start > lastIndex) frag.appendChild(document.createTextNode(text.slice(lastIndex, start)));
                 const span = document.createElement('span');
                 span.className = 'spell-error';
-                span.setAttribute('data-suggestion', suggestion);
+                span.setAttribute('data-suggestions', JSON.stringify(suggestions));
+                span.setAttribute('data-suggestion', suggestions[0]);
                 span.textContent = word;
                 frag.appendChild(span);
                 lastIndex = end;
@@ -319,6 +365,24 @@ function closeSpellcheckPopup() {
     }
 }
 
+function applyChosenCorrection(correctedWord) {
+    if (!activeSpellTarget) return;
+    const parentContainer = activeSpellTarget.closest('#editor') || activeSpellTarget.closest('.av-cell');
+    const replacementText = document.createTextNode(correctedWord);
+    activeSpellTarget.parentNode.replaceChild(replacementText, activeSpellTarget);
+
+    const sel = window.getSelection();
+    const range = document.createRange();
+    range.setStart(replacementText, correctedWord.length);
+    range.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    closeSpellcheckPopup();
+    if (parentContainer) runNativeSpellcheck(parentContainer);
+    triggerAutosave();
+}
+
 function setupSpellcheckMenu() {
     const targetCanvas = document.getElementById('editorContainer');
 
@@ -333,7 +397,50 @@ function setupSpellcheckMenu() {
             activeSpellTarget = spellSpan;
             spellSpan.classList.add('active-inspect');
 
-            spellPopupSuggestion.textContent = spellSpan.getAttribute('data-suggestion') || spellSpan.textContent;
+            let suggestions = [];
+            try {
+                suggestions = JSON.parse(spellSpan.getAttribute('data-suggestions') || '[]');
+            } catch (_) {}
+            if (!suggestions.length) {
+                suggestions = [spellSpan.getAttribute('data-suggestion') || spellSpan.textContent];
+            }
+
+            // Rebuild popup rows dynamically to display 1–3 plausible suggestions + Ignore
+            spellcheckPopup.innerHTML = `<div class="spell-popup-header">Did you mean:</div>`;
+            suggestions.forEach(wordOption => {
+                const row = document.createElement('div');
+                row.className = 'spell-popup-suggestion';
+                row.textContent = wordOption;
+                row.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    applyChosenCorrection(wordOption);
+                });
+                spellcheckPopup.appendChild(row);
+            });
+
+            const divider = document.createElement('div');
+            divider.className = 'spell-popup-divider';
+            spellcheckPopup.appendChild(divider);
+
+            const ignoreRow = document.createElement('div');
+            ignoreRow.className = 'spell-popup-ignore';
+            ignoreRow.textContent = 'Ignore';
+            ignoreRow.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                if (!activeSpellTarget) return;
+                const lowerKey = activeSpellTarget.textContent.trim().toLowerCase();
+                const parentContainer = activeSpellTarget.closest('#editor') || activeSpellTarget.closest('.av-cell');
+                draftIntentionalWords[lowerKey] = (draftIntentionalWords[lowerKey] || 0) + 1;
+
+                activeSpellTarget.parentNode.replaceChild(document.createTextNode(activeSpellTarget.textContent), activeSpellTarget);
+                closeSpellcheckPopup();
+
+                if (draftIntentionalWords[lowerKey] >= 2 && parentContainer) runNativeSpellcheck(parentContainer);
+                if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                triggerAutosave();
+            });
+            spellcheckPopup.appendChild(ignoreRow);
+
             const wordRect = spellSpan.getBoundingClientRect();
             spellcheckPopup.style.display = 'block';
             const popupWidth = spellcheckPopup.offsetWidth || 195;
@@ -341,43 +448,6 @@ function setupSpellcheckMenu() {
             spellcheckPopup.style.top = `${wordRect.bottom + 6}px`;
         }
     }, true);
-
-    spellPopupSuggestion.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!activeSpellTarget) return;
-
-        const correctedWord = spellPopupSuggestion.textContent;
-        const parentContainer = activeSpellTarget.closest('#editor') || activeSpellTarget.closest('.av-cell');
-        const replacementText = document.createTextNode(correctedWord);
-        activeSpellTarget.parentNode.replaceChild(replacementText, activeSpellTarget);
-
-        const sel = window.getSelection();
-        const range = document.createRange();
-        range.setStart(replacementText, correctedWord.length);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-
-        closeSpellcheckPopup();
-        if (parentContainer) runNativeSpellcheck(parentContainer);
-        triggerAutosave();
-    });
-
-    spellPopupIgnore.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (!activeSpellTarget) return;
-
-        const lowerKey = activeSpellTarget.textContent.trim().toLowerCase();
-        const parentContainer = activeSpellTarget.closest('#editor') || activeSpellTarget.closest('.av-cell');
-        draftIntentionalWords[lowerKey] = (draftIntentionalWords[lowerKey] || 0) + 1;
-
-        activeSpellTarget.parentNode.replaceChild(document.createTextNode(activeSpellTarget.textContent), activeSpellTarget);
-        closeSpellcheckPopup();
-
-        if (draftIntentionalWords[lowerKey] >= 2 && parentContainer) runNativeSpellcheck(parentContainer);
-        if (currentMode === 'Lyrics') updateLyricsTelemetry();
-        triggerAutosave();
-    });
 
     document.addEventListener('click', (e) => {
         if (!e.target.closest('#spellcheckPopup')) closeSpellcheckPopup();
