@@ -208,6 +208,65 @@
             color: #ffffff;
             border-color: var(--accent-color);
         }
+        .panel-new-draft-btn {
+            width: 100%;
+            justify-content: center;
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.86rem;
+            font-weight: 700;
+            letter-spacing: 0.6px;
+            padding: 10px 12px;
+            margin-bottom: 10px;
+            border-color: var(--accent-color);
+            color: #ffffff;
+        }
+        .panel-new-draft-btn:hover {
+            background-color: rgba(59, 130, 246, 0.2);
+        }
+        .new-draft-popover {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.8);
+            padding: 6px;
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 190px;
+            z-index: 1250;
+            font-family: 'Inter', sans-serif;
+        }
+        .new-draft-popover.open {
+            display: flex;
+        }
+        .new-draft-mode-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-color);
+            padding: 9px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            transition: background 0.14s, border-color 0.14s;
+        }
+        .new-draft-mode-btn:hover {
+            background-color: var(--border-color);
+            border-color: #3a3a45;
+        }
+        .new-draft-mode-title {
+            font-family: 'Space Grotesk', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .new-draft-mode-sub {
+            font-size: 0.74rem;
+            color: #71717a;
+        }
         .drafts-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
         .draft-item {
             background-color: var(--bg-color);
@@ -842,8 +901,7 @@
     <header>
         <div style="display: flex; align-items: center; gap: 12px;">
             <button class="control-btn" id="globalSidebarToggle" onclick="toggleSidebar()" style="font-size:1.15rem; padding: 6px 12px;" title="Toggle Typography Sidebar">☰</button>
-            <button class="control-btn" onclick="toggleDraftsPanel()" style="font-size: 0.85rem;" title="Open Saved Drafts Matrix">🗂️ Saved Drafts</button>
-            <button class="control-btn" onclick="triggerNewDraftFlow()" style="font-size: 0.85rem; font-weight: 700; border-color: var(--accent-color);" title="Create New Draft">+ New Draft</button>
+            <button class="control-btn" onclick="toggleDraftsPanel()" style="font-size: 0.85rem;" title="Open Drafts">🗂️ Drafts</button>
             <div class="brand" style="margin-left: 8px;">DRAFT ROOM</div>
         </div>
         <div class="mode-status-indicator" id="headerModeIndicator">[ Lyrics Active ]</div>
@@ -856,9 +914,10 @@
     <div class="workspace">
         <div class="drafts-panel" id="draftsPanel">
             <div class="drafts-header">
-                <span>SAVED DRAFTS</span>
+                <span>DRAFTS</span>
                 <button class="control-btn" style="padding: 4px 8px;" onclick="toggleDraftsPanel()">✕</button>
             </div>
+            <button class="control-btn panel-new-draft-btn" id="panelNewDraftBtn" onclick="toggleNewDraftPopover()">+ New Draft</button>
             <div class="drafts-backup-bar">
                 <button class="control-btn backup-action-btn" onclick="exportJSONBackup()" title="Download full workspace .json backup">↓ Export Backup</button>
                 <button class="control-btn backup-action-btn" onclick="triggerImportJSONBackup()" title="Restore drafts from a .json backup file">↑ Import Backup</button>
@@ -944,6 +1003,21 @@
                 </button>
             </div>
         </aside>
+    </div>
+
+    <div class="new-draft-popover" id="newDraftPopover">
+        <button class="new-draft-mode-btn" onclick="createNewDraftWithMode('Lyrics')">
+            <span class="new-draft-mode-title">Lyrics</span>
+            <span class="new-draft-mode-sub">Bar numbers & slash commands</span>
+        </button>
+        <button class="new-draft-mode-btn" onclick="createNewDraftWithMode('Book')">
+            <span class="new-draft-mode-title">Book</span>
+            <span class="new-draft-mode-sub">Chapters & chapter notes</span>
+        </button>
+        <button class="new-draft-mode-btn" onclick="createNewDraftWithMode('Blank')">
+            <span class="new-draft-mode-title">Blank</span>
+            <span class="new-draft-mode-sub">Unstructured writing sheet</span>
+        </button>
     </div>
 
     <!-- Floating Horizontal Rich-Text Context Toolbar -->
@@ -1272,9 +1346,35 @@
             }
         }
 
+        const newDraftPopover = document.getElementById('newDraftPopover');
+        const panelNewDraftBtn = document.getElementById('panelNewDraftBtn');
+
+        function closeNewDraftPopover() {
+            if (newDraftPopover) newDraftPopover.classList.remove('open');
+        }
+
+        function toggleNewDraftPopover() {
+            if (!newDraftPopover || !panelNewDraftBtn) return;
+            if (newDraftPopover.classList.contains('open')) {
+                closeNewDraftPopover();
+                return;
+            }
+            const rect = panelNewDraftBtn.getBoundingClientRect();
+            const popW = 200;
+            const left = Math.min(window.innerWidth - popW - 12, rect.right + 10);
+            const top = Math.max(12, Math.min(window.innerHeight - 210, rect.top));
+            newDraftPopover.style.left = `${left}px`;
+            newDraftPopover.style.top = `${top}px`;
+            newDraftPopover.classList.add('open');
+        }
+
         function toggleDraftsPanel() {
             draftsPanel.classList.toggle('open');
-            if (draftsPanel.classList.contains('open')) renderDraftsList();
+            if (draftsPanel.classList.contains('open')) {
+                renderDraftsList();
+            } else {
+                closeNewDraftPopover();
+            }
         }
         function updateHeaderModeIndicator() { headerModeIndicator.innerText = `[ ${currentMode} Active ]`; }
 
@@ -1633,8 +1733,16 @@
                 if (e.key === 'Escape') {
                     closeSpellcheckPopup();
                     closeRichContextUI();
+                    closeNewDraftPopover();
                 }
             });
+        }
+
+        document.addEventListener('mousedown', (e) => {
+            if (!e.target.closest('#newDraftPopover') && !e.target.closest('#panelNewDraftBtn')) {
+                closeNewDraftPopover();
+            }
+        });
         }
 
         /* =====================================================================
