@@ -4,9 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>DRAFT ROOM</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@300;400;500;700&family=Inter:wght@300;400;600;700&family=Space+Grotesk:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="fonts.css">
     <style>
         :root {
             --bg-color: #121214;
@@ -16,7 +14,7 @@
             --accent-color: #3b82f6;
             --border-color: #2a2a32;
             --font-size: 16px;
-            --font-family: 'JetBrains Mono', monospace;
+            --font-family: 'Inter', sans-serif;
             --page-height: 1056px;
             --page-gap: 28px;
         }
@@ -25,6 +23,8 @@
             margin: 0;
             padding: 0;
             scrollbar-width: thin;
+            scrollbar-color: #2f2f38 transparent;
+        }
             scrollbar-color: #2f2f38 transparent;
         }
         /* Subtle Dark Scrollbars */
@@ -872,9 +872,9 @@
             <div class="setting-group">
                 <label>Typography</label>
                 <select id="fontFamilySelect" onchange="updateFontFamily(this.value)">
+                    <option value="'Inter', sans-serif">Inter Standard</option>
                     <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
                     <option value="'Courier Prime', monospace">Courier Prime</option>
-                    <option value="'Inter', sans-serif">Inter Standard</option>
                     <option value="'Space Grotesk', sans-serif">Space Grotesk</option>
                 </select>
             </div>
