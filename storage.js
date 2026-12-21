@@ -71,6 +71,67 @@ function loadContent(mode) {
     }
 }
 
+function createNewDraftWithMode(mode) {
+    const normalizedMode = mode === 'Random' ? 'Blank' : mode;
+    if (!['Lyrics', 'Book', 'Blank', 'A/V', 'Screenplay', 'Code'].includes(normalizedMode)) return;
+
+    clearTimeout(autosaveTimeout);
+    closeSpellcheckPopup();
+    if (typeof closeRichContextUI === 'function') closeRichContextUI();
+    if (typeof closeNewDraftPopover === 'function') closeNewDraftPopover();
+
+    activeDraftId = null;
+    draftIntentionalWords = {};
+
+    localStorage.removeItem('draftroom_autosave_' + normalizedMode);
+
+    switchMode(normalizedMode, true);
+
+    if (normalizedMode === 'Book') {
+        const firstId = 'chap_' + Date.now();
+        bookChapters = [{
+            id: firstId,
+            title: 'Chapter 1',
+            content: '',
+            notes: ''
+        }];
+        activeChapterId = firstId;
+        editor.innerHTML = '';
+        renderBookChaptersList();
+        loadActiveChapterNotes();
+    } else if (normalizedMode === 'A/V') {
+        avRowsWrapper.innerHTML = `<div class="av-row"><div class="av-cell" contenteditable="true" spellcheck="false"></div><div class="av-cell" contenteditable="true" spellcheck="false"></div></div>`;
+    } else {
+        editor.innerHTML = '';
+        if (normalizedMode === 'Lyrics') updateLyricsTelemetry();
+    }
+
+    undoStack = [];
+    redoStack = [];
+    pushHistorySnapshot(true);
+    runNativeSpellcheck(editor);
+    syncPaginationMetrics();
+
+    if (draftsPanel && draftsPanel.classList.contains('open')) {
+        toggleDraftsPanel();
+    }
+
+    if (normalizedMode === 'A/V') {
+        const firstCell = avRowsWrapper.querySelector('.av-cell');
+        if (firstCell) firstCell.focus();
+    } else {
+        editor.focus();
+    }
+}
+
+function triggerNewDraftFlow() {
+    if (typeof toggleNewDraftPopover === 'function') {
+        toggleNewDraftPopover();
+    } else {
+        createNewDraftWithMode('Lyrics');
+    }
+}
+
 function getSavedDrafts() {
     try { return JSON.parse(localStorage.getItem('draftroom_saved_drafts') || '[]'); }
     catch (e) { return []; }
@@ -240,7 +301,6 @@ function renderDraftsList() {
    ONE-CLICK FULL WORKSPACE JSON BACKUP & RESTORE
    ========================================================================== */
 function exportJSONBackup() {
-    // Flush current live edits into localStorage first
     if (currentMode === 'Book') {
         syncCurrentChapterToState();
         localStorage.setItem('draftroom_autosave_Book', JSON.stringify({
@@ -253,7 +313,6 @@ function exportJSONBackup() {
     }
     if (activeDraftId) updateExistingDraft(activeDraftId);
 
-    // Collect every draftroom_* key in localStorage (saved drafts, chapters, notes, autosaves, ignored words, settings)
     const storageDump = {};
     for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
@@ -303,7 +362,6 @@ function handleJSONBackupImport(event) {
                 return;
             }
 
-            // Smart-merge saved drafts by ID so existing drafts update and local-only drafts stay intact
             const existingDrafts = getSavedDrafts();
             let incomingDrafts = [];
             if (incomingData['draftroom_saved_drafts']) {
@@ -322,7 +380,6 @@ function handleJSONBackupImport(event) {
             const mergedDrafts = Array.from(mergedMap.values());
             localStorage.setItem('draftroom_saved_drafts', JSON.stringify(mergedDrafts));
 
-            // Restore other draftroom_* keys (autosaves, custom dictionary/ignored words, font, recent colors)
             Object.keys(incomingData).forEach(key => {
                 if (key === 'draftroom_saved_drafts' || !key.startsWith('draftroom_')) return;
                 if (key.startsWith('draftroom_autosave_')) {
@@ -338,7 +395,6 @@ function handleJSONBackupImport(event) {
             loadFontSetting();
             renderDraftsList();
 
-            // If active editor is currently blank, load the restored autosave for the active mode
             const activeText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
             if (!activeText) {
                 loadContent(currentMode);
