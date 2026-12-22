@@ -277,16 +277,7 @@ function updateExistingDraft(id) {
     const drafts = getSavedDrafts();
     const idx = drafts.findIndex(d => d.id === id);
     if (idx !== -1) {
-        if (currentMode === 'Book') {
-            syncCurrentChapterToState();
-            drafts[idx].content = JSON.stringify({
-                chapters: bookChapters,
-                activeChapterId: activeChapterId
-            });
-        } else {
-            const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
-            drafts[idx].content = stripSpellcheckMarkup(rawHtml);
-        }
+        drafts[idx].content = buildCurrentContentPayload();
         drafts[idx].mode = currentMode;
         drafts[idx].updatedAt = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         drafts[idx].intentionalWords = draftIntentionalWords;
@@ -300,6 +291,9 @@ function loadSavedDraft(id) {
 
     activeDraftId = draft.id;
     draftIntentionalWords = draft.intentionalWords || {};
+    if (typeof draft.customTitle !== 'boolean') {
+        draft.customTitle = false;
+    }
 
     const normalizedMode = draft.mode === 'Random' ? 'Blank' : draft.mode;
     switchMode(normalizedMode, true);
