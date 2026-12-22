@@ -1341,6 +1341,20 @@
             isApplyingHistory = true;
             const prevScrollTop = editorContainer.scrollTop;
             const prevAvScrollTop = avContainer ? avContainer.scrollTop : 0;
+            const prevDocScrollTop = document.scrollingElement ? document.scrollingElement.scrollTop : 0;
+            const prevBehavior = editorContainer.style.scrollBehavior;
+            editorContainer.style.scrollBehavior = 'auto';
+
+            const restoreScroll = () => {
+                editorContainer.scrollTop = prevScrollTop;
+                if (avContainer && currentMode === 'A/V') {
+                    avContainer.scrollTop = prevAvScrollTop;
+                }
+                if (document.scrollingElement && Math.abs(document.scrollingElement.scrollTop - prevDocScrollTop) > 2) {
+                    document.scrollingElement.scrollTop = prevDocScrollTop;
+                }
+            };
+
             try {
                 const snap = JSON.parse(snapStr);
                 if (currentMode === 'A/V') {
@@ -1348,17 +1362,20 @@
                 } else {
                     editor.innerHTML = snap.html || '';
                 }
+                restoreScroll();
                 triggerAutosave();
             } catch (e) {
                 console.error('History restore error:', e);
             } finally {
                 isApplyingHistory = false;
                 syncPaginationMetrics();
+                restoreScroll();
                 requestAnimationFrame(() => {
-                    editorContainer.scrollTop = prevScrollTop;
-                    if (avContainer && currentMode === 'A/V') {
-                        avContainer.scrollTop = prevAvScrollTop;
-                    }
+                    restoreScroll();
+                    requestAnimationFrame(() => {
+                        restoreScroll();
+                        editorContainer.style.scrollBehavior = prevBehavior;
+                    });
                 });
             }
         }
