@@ -296,6 +296,7 @@
             background-color: var(--desk-color);
             position: relative;
             transition: padding 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            overflow-anchor: none;
         }
         .editor-paper {
             width: 100%;
@@ -309,30 +310,23 @@
             border: 1px solid var(--border-color);
             border-radius: 4px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+            overflow-anchor: none;
+        }
+        .editor-paper.dr-page-guides {
             background-image: repeating-linear-gradient(
                 to bottom,
-                var(--bg-color) 0px,
-                var(--bg-color) calc(var(--page-height) - 1px),
-                var(--border-color) calc(var(--page-height) - 1px),
-                var(--border-color) var(--page-height),
-                var(--desk-color) var(--page-height),
-                var(--desk-color) calc(var(--page-height) + var(--page-gap) - 1px),
-                var(--border-color) calc(var(--page-height) + var(--page-gap) - 1px),
-                var(--border-color) calc(var(--page-height) + var(--page-gap))
+                transparent 0px,
+                transparent calc(var(--page-height, 1056px) - 2px),
+                var(--border-color) calc(var(--page-height, 1056px) - 2px),
+                var(--border-color) var(--page-height, 1056px)
             );
-            background-size: 100% calc(var(--page-height) + var(--page-gap));
+            background-attachment: local;
         }
         .editor-paper a {
             color: var(--accent-color);
             text-decoration: underline;
             text-underline-offset: 3px;
             cursor: pointer;
-        }
-        .editor-paper > div,
-        .editor-paper > p,
-        .editor-paper > pre,
-        .editor-paper > blockquote {
-            margin-top: var(--page-break-push, 0px);
         }
 
         /* =====================================================================
@@ -1640,37 +1634,34 @@
 
             const blocks = Array.from(editor.children);
             blocks.forEach(b => b.style.removeProperty('--page-break-push'));
+            editor.style.removeProperty('min-height');
 
-            const editorTop = editor.getBoundingClientRect().top;
+            const targetPaper = (typeof editorPaper !== 'undefined' && editorPaper)
+                ? editorPaper
+                : editor.closest('.editor-paper');
 
-            for (let i = 0; i < blocks.length; i++) {
-                const block = blocks[i];
-                const rect = block.getBoundingClientRect();
-                const relTop = rect.top - editorTop;
-                const relBottom = rect.bottom - editorTop;
+            const unitHeight = (typeof PAGE_UNIT_HEIGHT === 'number' && PAGE_UNIT_HEIGHT > 0)
+                ? PAGE_UNIT_HEIGHT
+                : ((typeof PAGE_HEIGHT === 'number' && PAGE_HEIGHT > 0) ? PAGE_HEIGHT : 1056);
 
-                const pageIdx = Math.max(0, Math.floor(relTop / PAGE_UNIT_HEIGHT));
-                const pageSafeBottom = pageIdx * PAGE_UNIT_HEIGHT + (PAGE_HEIGHT - PAGE_MARGIN_V);
-                const nextPageSafeTop = (pageIdx + 1) * PAGE_UNIT_HEIGHT + PAGE_MARGIN_V;
-
-                if (relBottom > pageSafeBottom && relTop < nextPageSafeTop) {
-                    const pushPx = Math.ceil(nextPageSafeTop - relTop);
-                    if (pushPx > 0) {
-                        block.style.setProperty('--page-break-push', pushPx + 'px');
-                    }
-                }
+            if (targetPaper) {
+                const pageHeightPx = (typeof PAGE_HEIGHT === 'number' && PAGE_HEIGHT > 0)
+                    ? PAGE_HEIGHT
+                    : 1056;
+                targetPaper.style.setProperty('--page-height', `${pageHeightPx}px`);
+                targetPaper.classList.add('dr-page-guides');
             }
 
+            const editorTop = editor.getBoundingClientRect().top;
             let maxRelBottom = PAGE_HEIGHT - PAGE_MARGIN_V;
             if (blocks.length > 0) {
                 const lastRect = blocks[blocks.length - 1].getBoundingClientRect();
                 maxRelBottom = Math.max(maxRelBottom, lastRect.bottom - editorTop);
             }
-            const totalPages = Math.max(1, Math.floor(maxRelBottom / PAGE_UNIT_HEIGHT) + 1);
-            editor.style.minHeight = (totalPages * PAGE_UNIT_HEIGHT - PAGE_GAP) + 'px';
 
+            const totalPages = Math.max(1, Math.floor(maxRelBottom / unitHeight) + 1);
             const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
-            const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / PAGE_UNIT_HEIGHT) + 1));
+            const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / unitHeight) + 1));
             updateStatusPill(activePage, totalPages);
         }
 
