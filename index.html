@@ -838,6 +838,78 @@
             border-color: #ffffff;
             background-color: var(--border-color);
         }
+        .rt-menu-popover {
+            position: fixed;
+            background-color: var(--panel-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            box-shadow: 0 16px 38px rgba(0, 0, 0, 0.85);
+            padding: 8px;
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            z-index: 1250;
+            min-width: 196px;
+            font-family: 'Inter', sans-serif;
+            user-select: none;
+        }
+        .rt-menu-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 4px;
+        }
+        .rt-menu-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 8px 10px;
+            border-radius: 6px;
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-color);
+            font-size: 0.84rem;
+            cursor: pointer;
+            text-align: left;
+        }
+        .rt-menu-item:hover, .rt-menu-item.active {
+            background-color: var(--border-color);
+            border-color: #3a3a45;
+            color: #ffffff;
+        }
+        .rt-menu-divider {
+            height: 1px;
+            background-color: var(--border-color);
+            margin: 4px 0;
+        }
+        .rt-menu-label {
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: #71717a;
+            padding: 4px 6px 2px;
+        }
+        .editor-paper ul, .editor-paper ol {
+            padding-left: 28px;
+            margin: 6px 0;
+        }
+        .dr-checklist-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            margin: 4px 0;
+        }
+        .dr-checklist-item input[type="checkbox"] {
+            margin-top: 5px;
+            accent-color: var(--accent-color);
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        .dr-checklist-item.checked.strike .dr-checklist-text {
+            text-decoration: line-through;
+            color: #71717a;
+        }
 
         /* DORMANT MODES (A/V, SCREENPLAY, CODE) */
         .editor-paper.mode-code { font-family: 'JetBrains Mono', monospace !important; }
@@ -1044,6 +1116,19 @@
                 <span class="rt-highlight-bar" id="rtHighlightIndicator"></span>
             </span>
         </button>
+        <div class="rt-divider"></div>
+        <button class="rt-btn" id="rtAlignBtn" data-tip="Alignment">
+            <span id="rtAlignIcon">≡</span>
+            <span style="font-size: 0.65rem; opacity: 0.75;">▾</span>
+        </button>
+        <button class="rt-btn" id="rtListBtn" data-tip="Lists & checklists">
+            <span>•≡</span>
+            <span style="font-size: 0.65rem; opacity: 0.75;">▾</span>
+        </button>
+        <button class="rt-btn" id="rtSpacingBtn" data-tip="Line spacing">
+            <span>↕</span>
+            <span style="font-size: 0.65rem; opacity: 0.75;">▾</span>
+        </button>
     </div>
 
     <div class="rt-tooltip" id="rtTooltip"></div>
@@ -1071,6 +1156,32 @@
             <button class="rt-add-custom-btn" id="rtAddCustomBtn" title="Pick custom color">+</button>
             <input type="color" id="rtNativeColorInput" style="position:absolute; opacity:0; pointer-events:none; width:1px; height:1px;">
         </div>
+    </div>
+    <div class="rt-menu-popover" id="rtAlignPopover">
+        <div class="rt-menu-row">
+            <button class="rt-menu-item" data-align="left" title="Align left">L</button>
+            <button class="rt-menu-item" data-align="center" title="Align center">C</button>
+            <button class="rt-menu-item" data-align="right" title="Align right">R</button>
+            <button class="rt-menu-item" data-align="justify" title="Justify">J</button>
+        </div>
+    </div>
+
+    <div class="rt-menu-popover" id="rtListPopover">
+        <button class="rt-menu-item" data-list="ul"><span>• Bulleted list</span></button>
+        <button class="rt-menu-item" data-list="ol"><span>1. Numbered list</span></button>
+        <button class="rt-menu-item" data-list="check"><span>☑ Checklist</span></button>
+        <div class="rt-menu-divider"></div>
+        <button class="rt-menu-item" id="rtChecklistStrikeToggle">
+            <span>Strikethrough checked</span>
+            <span id="rtChecklistStrikeState">ON</span>
+        </button>
+    </div>
+
+    <div class="rt-menu-popover" id="rtSpacingPopover">
+        <div class="rt-menu-label">Line spacing</div>
+        <button class="rt-menu-item" data-spacing="1.15"><span>1.15 (Tight)</span></button>
+        <button class="rt-menu-item" data-spacing="1.5"><span>1.5 (Default)</span></button>
+        <button class="rt-menu-item" data-spacing="2"><span>2.0 (Double)</span></button>
     </div>
 
     <div class="spellcheck-popup" id="spellcheckPopup">
@@ -1139,6 +1250,16 @@
         const rtAddCustomBtn = document.getElementById('rtAddCustomBtn');
         const rtNativeColorInput = document.getElementById('rtNativeColorInput');
         const rtClearRecentBtn = document.getElementById('rtClearRecentBtn');
+        const rtAlignBtn = document.getElementById('rtAlignBtn');
+        const rtAlignIcon = document.getElementById('rtAlignIcon');
+        const rtListBtn = document.getElementById('rtListBtn');
+        const rtSpacingBtn = document.getElementById('rtSpacingBtn');
+        const rtAlignPopover = document.getElementById('rtAlignPopover');
+        const rtListPopover = document.getElementById('rtListPopover');
+        const rtSpacingPopover = document.getElementById('rtSpacingPopover');
+        const rtChecklistStrikeToggle = document.getElementById('rtChecklistStrikeToggle');
+        const rtChecklistStrikeState = document.getElementById('rtChecklistStrikeState');
+        let checklistStrikeOnCheck = true;
 
         const contextMenu = richContextBar;
 
@@ -1782,10 +1903,16 @@
             richContextBar.style.display = 'none';
             rtStylePopover.style.display = 'none';
             rtPalettePopover.style.display = 'none';
+            if (rtAlignPopover) rtAlignPopover.style.display = 'none';
+            if (rtListPopover) rtListPopover.style.display = 'none';
+            if (rtSpacingPopover) rtSpacingPopover.style.display = 'none';
             rtTooltip.style.display = 'none';
             rtStyleBtn.classList.remove('active');
             rtTextColorBtn.classList.remove('active');
             rtHighlightBtn.classList.remove('active');
+            if (rtAlignBtn) rtAlignBtn.classList.remove('active');
+            if (rtListBtn) rtListBtn.classList.remove('active');
+            if (rtSpacingBtn) rtSpacingBtn.classList.remove('active');
         }
 
         function hasAncestorUnderline(node) {
@@ -2245,6 +2372,101 @@
                 e.stopPropagation();
                 localStorage.removeItem(RECENT_COLORS_KEY);
                 renderRecentColors();
+            });
+            function openMenuPopover(pop, btn, width = 200) {
+                const isOpen = pop.style.display === 'flex';
+                closeRichContextUI();
+                richContextBar.style.display = 'flex';
+                if (isOpen) return;
+                btn.classList.add('active');
+                pop.style.display = 'flex';
+                const rect = btn.getBoundingClientRect();
+                pop.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.left))}px`;
+                pop.style.top = `${rect.bottom + 6}px`;
+            }
+
+            rtAlignBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                openMenuPopover(rtAlignPopover, rtAlignBtn, 196);
+            });
+
+            rtListBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                openMenuPopover(rtListPopover, rtListBtn, 210);
+            });
+
+            rtSpacingBtn.addEventListener('mousedown', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                openMenuPopover(rtSpacingPopover, rtSpacingBtn, 196);
+            });
+
+            rtAlignPopover.querySelectorAll('[data-align]').forEach(btn => {
+                btn.addEventListener('mousedown', (e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    const align = btn.getAttribute('data-align');
+                    const cmdMap = { left: 'justifyLeft', center: 'justifyCenter', right: 'justifyRight', justify: 'justifyFull' };
+                    pushHistorySnapshot(true);
+                    document.execCommand(cmdMap[align], false, null);
+                    rtAlignIcon.textContent = btn.textContent.trim();
+                    closeRichContextUI();
+                    syncPaginationMetrics();
+                    triggerAutosave();
+                });
+            });
+
+            rtListPopover.querySelectorAll('[data-list]').forEach(btn => {
+                btn.addEventListener('mousedown', (e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    const kind = btn.getAttribute('data-list');
+                    pushHistorySnapshot(true);
+                    if (kind === 'ul') {
+                        document.execCommand('insertUnorderedList', false, null);
+                    } else if (kind === 'ol') {
+                        document.execCommand('insertOrderedList', false, null);
+                    } else if (kind === 'check') {
+                        const sel = window.getSelection();
+                        const text = sel && sel.toString().trim() ? sel.toString().trim() : 'Task item';
+                        const row = document.createElement('div');
+                        row.className = 'dr-checklist-item' + (checklistStrikeOnCheck ? ' strike' : '');
+                        row.innerHTML = `<input type="checkbox"><span class="dr-checklist-text" contenteditable="true">${text}</span>`;
+                        if (sel && sel.rangeCount) {
+                            const r = sel.getRangeAt(0);
+                            r.deleteContents();
+                            r.insertNode(row);
+                        }
+                    }
+                    closeRichContextUI();
+                    syncPaginationMetrics();
+                    triggerAutosave();
+                });
+            });
+
+            rtChecklistStrikeToggle.addEventListener('mousedown', (e) => {
+                e.preventDefault(); e.stopPropagation();
+                checklistStrikeOnCheck = !checklistStrikeOnCheck;
+                rtChecklistStrikeState.textContent = checklistStrikeOnCheck ? 'ON' : 'OFF';
+                editor.querySelectorAll('.dr-checklist-item').forEach(item => {
+                    item.classList.toggle('strike', checklistStrikeOnCheck);
+                });
+            });
+
+            editor.addEventListener('change', (e) => {
+                if (e.target.matches('.dr-checklist-item input[type="checkbox"]')) {
+                    const row = e.target.closest('.dr-checklist-item');
+                    row.classList.toggle('checked', e.target.checked);
+                    triggerAutosave();
+                }
+            });
+
+            rtSpacingPopover.querySelectorAll('[data-spacing]').forEach(btn => {
+                btn.addEventListener('mousedown', (e) => {
+                    e.preventDefault(); e.stopPropagation();
+                    const val = btn.getAttribute('data-spacing');
+                    editor.style.lineHeight = val;
+                    closeRichContextUI();
+                    syncPaginationMetrics();
+                    triggerAutosave();
+                });
             });
 
             document.addEventListener('mousedown', (e) => {
