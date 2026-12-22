@@ -1338,25 +1338,28 @@
         }
 
         function applyHistorySnapshot(snapStr) {
+            isApplyingHistory = true;
+            const prevScrollTop = editorContainer.scrollTop;
+            const prevAvScrollTop = avContainer ? avContainer.scrollTop : 0;
             try {
-                const parsed = JSON.parse(snapStr);
-                isRestoringHistory = true;
-                closeRichContextUI();
-                closeSpellcheckPopup();
-
-                if (parsed.mode === 'A/V' && currentMode === 'A/V') {
-                    avRowsWrapper.innerHTML = parsed.html;
-                    avRowsWrapper.querySelectorAll('.av-cell').forEach(c => runNativeSpellcheck(c));
-                } else if (currentMode !== 'A/V') {
-                    editor.innerHTML = parsed.html;
-                    if (currentMode === 'Lyrics') updateLyricsTelemetry();
-                    if (currentMode === 'Code' && !isColoringCode) processSyntaxHighlighting();
-                    runNativeSpellcheck(editor);
-                    syncPaginationMetrics();
+                const snap = JSON.parse(snapStr);
+                if (currentMode === 'A/V') {
+                    applyAvSnapshot(snap.av || []);
+                } else {
+                    editor.innerHTML = snap.html || '';
                 }
                 triggerAutosave();
+            } catch (e) {
+                console.error('History restore error:', e);
             } finally {
-                setTimeout(() => { isRestoringHistory = false; }, 30);
+                isApplyingHistory = false;
+                syncPaginationMetrics();
+                requestAnimationFrame(() => {
+                    editorContainer.scrollTop = prevScrollTop;
+                    if (avContainer && currentMode === 'A/V') {
+                        avContainer.scrollTop = prevAvScrollTop;
+                    }
+                });
             }
         }
 
