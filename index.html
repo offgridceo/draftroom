@@ -1257,11 +1257,11 @@
         document.documentElement.style.setProperty('--text-color', '#e2e8f0');
         document.documentElement.style.setProperty('--panel-bg', '#1a1a1e');
 
-        loadFontSetting();
         currentMode = 'Blank';
         activeDraftId = null;
         editor.className = 'editor-paper mode-blank';
         editor.innerHTML = '';
+        loadFontSetting('Blank');
         setupEditorListeners();
         setupRichContextMenu();
         setupSpellcheckMenu();
