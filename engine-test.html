@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Draft Room — Canvas Engine Prototype</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #1c1c21; color: #e2e8f0; font-family: 'Inter', sans-serif; overflow: hidden; height: 100vh; }
+  #scroller { height: 100vh; overflow-y: auto; position: relative; }
+  #spacer { width: 100%; }
+  #stage { position: sticky; top: 0; left: 0; display: block; width: 100%; height: 100vh; cursor: text; }
+  #inputSink {
+    position: fixed; opacity: 0; pointer-events: none;
+    width: 1px; height: 1px; top: 0; left: 0;
+  }
+</style>
+</head>
+<body>
+<div id="scroller">
+  <canvas id="stage"></canvas>
+  <div id="spacer"></div>
+</div>
+<textarea id="inputSink" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+
+<script>
+const PAGE_W = 816, PAGE_H = 1056, PAGE_GAP = 28;
+const MARGIN_X = 64, MARGIN_Y = 56;
+const CONTENT_W = PAGE_W - MARGIN_X * 2;
+const CONTENT_H = PAGE_H - MARGIN_Y * 2;
+const FONT = '16px Inter, sans-serif';
+const LINE_H = 26;
+const LINES_PER_PAGE = Math.floor(CONTENT_H / LINE_H);
+
+const scroller = document.getElementById('scroller');
+const spacer = document.getElementById('spacer');
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const inputSink = document.getElementById('inputSink');
+
+// Logical document model
+let blocks = [{ text: '' }];
+let caret = { blockIndex: 0, offset: 0 };
+let lines = [];
+let totalPages = 1;
+let caretVisible = true;
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  render();
+}
+window.addEventListener('resize', resizeCanvas);
+
+function layoutDocument() {
+  ctx.font = FONT;
+  lines = [];
+
+  for (let b = 0; b < blocks.length; b++) {
+    const text = blocks[b].text;
+    if (text.length === 0) {
+      const idx = lines.length;
+      lines.push({
+        blockIndex: b, start: 0, end: 0, text: '',
+        pageIndex: Math.floor(idx / LINES_PER_PAGE),
+        yOnPage: MARGIN_Y + (idx % LINES_PER_PAGE) * LINE_H
+      });
+      continue;
+    }
+
+    let start = 0;
+    while (start < text.length) {
+      let end = start;
+      let lastSpace = -1;
+      while (end < text.length) {
+        const ch = text[end];
+        if (ch === ' ') lastSpace = end;
+        const w = ctx.measureText(text.slice(start, end + 1)).width;
+        if (w > CONTENT_W && end > start) break;
+        end++;
+      }
+      if (end < text.length && lastSpace > start) {
+        end = lastSpace + 1;
+      }
+      const idx = lines.length;
+      lines.push({
+        blockIndex: b, start, end, text: text.slice(start, end),
+        pageIndex: Math.floor(idx / LINES_PER_PAGE),
+        yOnPage: MARGIN_Y + (idx % LINES_PER_PAGE) * LINE_H
+      });
+      start = end;
+    }
+  }
+
+  totalPages = Math.max(1, Math.ceil(lines.length / LINES_PER_PAGE));
+  const totalDocH = totalPages * PAGE_H + (totalPages - 1) * PAGE_GAP + 80;
+  spacer.style.height = totalDocH + 'px';
+}
+
+function getCaretPosition() {
+  ctx.font = FONT;
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    if (ln.blockIndex !== caret.blockIndex) continue;
+    const isLastOfBlock = (i === lines.length - 1 || lines[i + 1].blockIndex !== ln.blockIndex);
+    if (caret.offset >= ln.start && (caret.offset < ln.end || isLastOfBlock)) {
+      const xOff = ctx.measureText(ln.text.slice(0, caret.offset - ln.start)).width;
+      return { pageIndex: ln.pageIndex, x: MARGIN_X + xOff, y: ln.yOnPage };
+    }
+  }
+  return { pageIndex: 0, x: MARGIN_X, y: MARGIN_Y };
+}
+
+function render() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const scrollTop = scroller.scrollTop;
+  const pageLeft = Math.max(16, (vw - PAGE_W) / 2);
+
+  ctx.fillStyle = '#1c1c21';
+  ctx.fillRect(0, 0, vw, vh);
+
+  const unitH = PAGE_H + PAGE_GAP;
+  const firstPage = Math.max(0, Math.floor((scrollTop - 40) / unitH));
+  const lastPage = Math.min(totalPages - 1, Math.ceil((scrollTop + vh) / unitH));
+
+  // Draw only visible pages (virtualized — works identically at 1,000 pages)
+  for (let p = firstPage; p <= lastPage; p++) {
+    const py = 40 + p * unitH - scrollTop;
+    ctx.fillStyle = '#121214';
+    ctx.strokeStyle = '#2a2a32';
+    ctx.lineWidth = 1;
+    ctx.fillRect(pageLeft, py, PAGE_W, PAGE_H);
+    ctx.strokeRect(pageLeft, py, PAGE_W, PAGE_H);
+  }
+
+  // Draw lines on visible pages
+  ctx.font = FONT;
+  ctx.fillStyle = '#e2e8f0';
+  ctx.textBaseline = 'top';
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i];
+    if (ln.pageIndex < firstPage || ln.pageIndex > lastPage) continue;
+    const py = 40 + ln.pageIndex * unitH - scrollTop;
+    ctx.fillText(ln.text, pageLeft + MARGIN_X, py + ln.yOnPage);
+  }
+
+  // Draw caret
+  if (caretVisible && document.activeElement === inputSink) {
+    const cp = getCaretPosition();
+    if (cp.pageIndex >= firstPage && cp.pageIndex <= lastPage) {
+      const py = 40 + cp.pageIndex * unitH - scrollTop;
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(pageLeft + cp.x, py + cp.y, 2, LINE_H - 4);
+    }
+  }
+}
+
+function insertText(str) {
+  const b = blocks[caret.blockIndex];
+  b.text = b.text.slice(0, caret.offset) + str + b.text.slice(caret.offset);
+  caret.offset += str.length;
+  layoutDocument();
+  ensureCaretVisible();
+  render();
+}
+
+function ensureCaretVisible() {
+  const cp = getCaretPosition();
+  const unitH = PAGE_H + PAGE_GAP;
+  const caretDocY = 40 + cp.pageIndex * unitH + cp.y;
+  if (caretDocY < scroller.scrollTop + 40) {
+    scroller.scrollTop = Math.max(0, caretDocY - 40);
+  } else if (caretDocY + LINE_H > scroller.scrollTop + window.innerHeight - 40) {
+    scroller.scrollTop = caretDocY + LINE_H - window.innerHeight + 40;
+  }
+}
+
+canvas.addEventListener('mousedown', () => { inputSink.focus(); });
+scroller.addEventListener('scroll', render);
+
+inputSink.addEventListener('input', () => {
+  if (inputSink.value) {
+    insertText(inputSink.value);
+    inputSink.value = '';
+  }
+});
+
+inputSink.addEventListener('keydown', (e) => {
+  caretVisible = true;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const b = blocks[caret.blockIndex];
+    const tail = b.text.slice(caret.offset);
+    b.text = b.text.slice(0, caret.offset);
+    blocks.splice(caret.blockIndex + 1, 0, { text: tail });
+    caret.blockIndex++;
+    caret.offset = 0;
+    layoutDocument();
+    ensureCaretVisible();
+    render();
+  } else if (e.key === 'Backspace') {
+    e.preventDefault();
+    const b = blocks[caret.blockIndex];
+    if (caret.offset > 0) {
+      b.text = b.text.slice(0, caret.offset - 1) + b.text.slice(caret.offset);
+      caret.offset--;
+    } else if (caret.blockIndex > 0) {
+      const prev = blocks[caret.blockIndex - 1];
+      caret.offset = prev.text.length;
+      prev.text += b.text;
+      blocks.splice(caret.blockIndex, 1);
+      caret.blockIndex--;
+    }
+    layoutDocument();
+    ensureCaretVisible();
+    render();
+  } else if (e.key === 'ArrowLeft') {
+    e.preventDefault();
+    if (caret.offset > 0) caret.offset--;
+    else if (caret.blockIndex > 0) {
+      caret.blockIndex--;
+      caret.offset = blocks[caret.blockIndex].text.length;
+    }
+    render();
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    const b = blocks[caret.blockIndex];
+    if (caret.offset < b.text.length) caret.offset++;
+    else if (caret.blockIndex < blocks.length - 1) {
+      caret.blockIndex++;
+      caret.offset = 0;
+    }
+    render();
+  }
+});
+
+setInterval(() => { caretVisible = !caretVisible; render(); }, 530);
+
+layoutDocument();
+resizeCanvas();
+inputSink.focus();
+</script>
+</body>
+</html>
