@@ -51,6 +51,9 @@ function switchMode(newMode, skipLoad = false) {
     if (newMode === 'Random') newMode = 'Blank';
     currentMode = newMode;
     updateHeaderModeIndicator();
+    if (!activeDraftId && typeof loadFontSetting === 'function') {
+        loadFontSetting(currentMode);
+    }
 
     editor.className = 'editor-paper';
     closeSpellcheckPopup();
