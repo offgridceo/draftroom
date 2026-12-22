@@ -1019,6 +1019,8 @@
 
         <div class="editor-container" id="editorContainer">
             <div class="editor-paper mode-lyrics" id="editor" contenteditable="true" spellcheck="false"></div>
+            <canvas id="canvasStage" style="display:none; position:sticky; top:0; left:0; cursor:text;"></canvas>
+            <textarea id="canvasInputSink" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="position:fixed; opacity:0; pointer-events:none; width:1px; height:1px; top:0; left:0;"></textarea>
 
             <div class="av-container" id="avContainer">
                 <div class="av-header-row">
@@ -1195,7 +1197,8 @@
     <script src="spellcheck.js"></script>
     <script src="modes.js"></script>
     <script src="storage.js"></script>
-
+    <script src="canvas-engine.js"></script>
+    
     <script>
         if (typeof runNativeSpellcheck !== 'function') { window.runNativeSpellcheck = function() {}; }
         if (typeof scheduleSpellcheck !== 'function') { window.scheduleSpellcheck = function() {}; }
@@ -1283,6 +1286,7 @@
         const PAGE_GAP = 28;
         const PAGE_UNIT_HEIGHT = PAGE_HEIGHT + PAGE_GAP;
         const PAGE_MARGIN_V = 56;
+        let canvasEngine = null;
 
         // =====================================================================
         // UNDO / REDO HISTORY STACK (Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z)
@@ -1456,7 +1460,17 @@
         editor.className = 'editor-paper mode-blank';
         editor.innerHTML = '';
         loadFontSetting('Blank');
-        setupEditorListeners();
+        setupEditorListeners(); 
+            if (window.DraftRoomCanvasEngine) {
+            canvasEngine = new window.DraftRoomCanvasEngine({
+                scroller: editorContainer,
+                canvas: document.getElementById('canvasStage'),
+                inputSink: document.getElementById('canvasInputSink'),
+                onMetrics: (activePage, totalPages, words) => {
+                    pageIndicatorPill.innerText = `PAGE ${activePage} / ${totalPages}  |  ${words.toLocaleString()} WORDS`;
+                }
+            });
+        }
         setupRichContextMenu();
         setupSpellcheckMenu();
         renderDraftsList();
@@ -1631,6 +1645,15 @@
         }
 
         function syncPaginationMetrics() {
+            const useCanvas = currentMode !== 'A/V' && !!canvasEngine;
+        const canvasStage = document.getElementById('canvasStage');
+        editor.style.display = useCanvas ? 'none' : '';
+        if (canvasStage) canvasStage.style.display = useCanvas ? 'block' : 'none';
+        if (useCanvas) {
+            canvasEngine.setMode(currentMode);
+            canvasEngine.resize();
+            return;
+        }
             pageIndicatorPill.style.display = 'block';
             if (currentMode === 'A/V') {
                 updateStatusPill(1, 1);
