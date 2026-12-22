@@ -316,10 +316,15 @@
             background-image: repeating-linear-gradient(
                 to bottom,
                 transparent 0px,
-                transparent calc(var(--page-height, 1056px) - 2px),
-                var(--border-color) calc(var(--page-height, 1056px) - 2px),
-                var(--border-color) var(--page-height, 1056px)
+                transparent calc(var(--page-height, 1056px) - 1px),
+                var(--border-color) calc(var(--page-height, 1056px) - 1px),
+                var(--border-color) var(--page-height, 1056px),
+                var(--desk-color) var(--page-height, 1056px),
+                var(--desk-color) calc(var(--page-height, 1056px) + var(--page-gap, 28px) - 1px),
+                var(--border-color) calc(var(--page-height, 1056px) + var(--page-gap, 28px) - 1px),
+                var(--border-color) calc(var(--page-height, 1056px) + var(--page-gap, 28px))
             );
+            background-size: 100% calc(var(--page-height, 1056px) + var(--page-gap, 28px));
             background-attachment: local;
         }
         .editor-paper a {
@@ -1331,8 +1336,56 @@
             applyHistorySnapshot(nextSnap);
         }
 
+        function getCaretCharOffset(root) {
+            const sel = window.getSelection();
+            if (!sel || !sel.rangeCount || !root.contains(sel.anchorNode)) return null;
+            const range = sel.getRangeAt(0).cloneRange();
+            range.collapse(true);
+            const pre = document.createRange();
+            pre.selectNodeContents(root);
+            pre.setEnd(range.startContainer, range.startOffset);
+            return pre.toString().length;
+        }
+
+        function setCaretCharOffset(root, targetOffset) {
+            if (targetOffset === null || targetOffset === undefined) return;
+            const sel = window.getSelection();
+            if (!sel) return;
+
+            const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+            let node;
+            let remaining = targetOffset;
+            let lastText = null;
+
+            while ((node = walker.nextNode())) {
+                lastText = node;
+                const len = node.nodeValue.length;
+                if (remaining <= len) {
+                    const r = document.createRange();
+                    r.setStart(node, Math.max(0, remaining));
+                    r.collapse(true);
+                    sel.removeAllRanges();
+                    sel.addRange(r);
+                    return;
+                }
+                remaining -= len;
+            }
+
+            const r = document.createRange();
+            if (lastText) {
+                r.setStart(lastText, lastText.nodeValue.length);
+            } else {
+                r.setStart(root, 0);
+            }
+            r.collapse(true);
+            sel.removeAllRanges();
+            sel.addRange(r);
+        }
+
         function applyHistorySnapshot(snapStr) {
             isRestoringHistory = true;
+            const activeRoot = currentMode === 'A/V' ? avRowsWrapper : editor;
+            const caretOffset = getCaretCharOffset(activeRoot);
             const prevScrollTop = editorContainer.scrollTop;
             const prevAvScrollTop = avContainer ? avContainer.scrollTop : 0;
             const prevDocScrollTop = document.scrollingElement ? document.scrollingElement.scrollTop : 0;
@@ -1357,8 +1410,10 @@
                     } else if (typeof snap.html === 'string') {
                         avRowsWrapper.innerHTML = snap.html;
                     }
+                    setCaretCharOffset(avRowsWrapper, caretOffset);
                 } else {
                     editor.innerHTML = snap.html || '';
+                    setCaretCharOffset(editor, caretOffset);
                 }
                 restoreScroll();
                 triggerAutosave();
@@ -1368,6 +1423,9 @@
                 syncPaginationMetrics();
                 restoreScroll();
                 requestAnimationFrame(() => {
+                    if (caretOffset !== null) {
+                        setCaretCharOffset(currentMode === 'A/V' ? avRowsWrapper : editor, caretOffset);
+                    }
                     restoreScroll();
                     editorContainer.style.scrollBehavior = prevBehavior;
                     isRestoringHistory = false;
