@@ -1142,7 +1142,7 @@
 
         const contextMenu = richContextBar;
 
-        let currentMode = 'Lyrics';
+        let currentMode = 'Blank';
         let currentZoom = 16;
         let autosaveTimeout = null;
         let spellcheckTimeout = null;
@@ -1251,27 +1251,29 @@
         ];
 
         window.addEventListener('DOMContentLoaded', () => {
-            try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
+        try { document.execCommand('defaultParagraphSeparator', false, 'div'); } catch (e) {}
 
-            document.documentElement.style.setProperty('--bg-color', '#121214');
-            document.documentElement.style.setProperty('--text-color', '#e2e8f0');
-            document.documentElement.style.setProperty('--panel-bg', '#1a1a1e');
+        document.documentElement.style.setProperty('--bg-color', '#121214');
+        document.documentElement.style.setProperty('--text-color', '#e2e8f0');
+        document.documentElement.style.setProperty('--panel-bg', '#1a1a1e');
 
-            loadFontSetting();
-            loadContent(currentMode);
-            setupEditorListeners();
-            setupRichContextMenu();
-            setupSpellcheckMenu();
-            renderDraftsList();
-            setupGlobalShortcuts();
-            updateHeaderModeIndicator();
-            syncBookModeUI();
-            syncPaginationMetrics();
-            if (currentMode === 'Lyrics') updateLyricsTelemetry();
-            runNativeSpellcheck(editor);
+        loadFontSetting();
+        currentMode = 'Blank';
+        activeDraftId = null;
+        editor.className = 'editor-paper mode-blank';
+        editor.innerHTML = '';
+        setupEditorListeners();
+        setupRichContextMenu();
+        setupSpellcheckMenu();
+        renderDraftsList();
+        setupGlobalShortcuts();
+        updateHeaderModeIndicator();
+        syncBookModeUI();
+        syncPaginationMetrics();
+        runNativeSpellcheck(editor);
 
-            setTimeout(() => pushHistorySnapshot(true), 120);
-        });
+        setTimeout(() => pushHistorySnapshot(true), 120);
+    });
 
         /* =====================================================================
            MUTUAL-EXCLUSION SIDEBARS & BOOK DRAWER CONTROLLERS
@@ -1742,6 +1744,20 @@
             if (!e.target.closest('#newDraftPopover') && !e.target.closest('#panelNewDraftBtn')) {
                 closeNewDraftPopover();
             }
+        });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && typeof flushAutosaveNow === 'function') {
+                flushAutosaveNow();
+            }
+        });
+
+        window.addEventListener('pagehide', () => {
+            if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
+        });
+
+        window.addEventListener('beforeunload', () => {
+            if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
         });
         
 
