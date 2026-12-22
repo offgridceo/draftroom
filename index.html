@@ -1759,6 +1759,20 @@
         window.addEventListener('beforeunload', () => {
             if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
         });
+
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && typeof flushAutosaveNow === 'function') {
+                flushAutosaveNow();
+            }
+        });
+
+        window.addEventListener('pagehide', () => {
+            if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
+        });
+
+        window.addEventListener('beforeunload', () => {
+            if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
+        });
         
 
         /* =====================================================================
