@@ -16,23 +16,108 @@ function loadFontSetting() {
     }
 }
 
+function getWorkspacePlainText() {
+    let rawText = '';
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        rawText = (bookChapters || [])
+            .map(c => `${c.title || ''} ${htmlToPlainText(c.content || '')}`)
+            .join(' ');
+    } else if (currentMode === 'A/V') {
+        rawText = avRowsWrapper.innerText || '';
+    } else {
+        rawText = editor.innerText || '';
+    }
+    return rawText.replace(/\u200B/g, '').trim();
+}
+
+function deriveFirstSentenceTitle() {
+    let rawText = '';
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        const activeChap = (bookChapters || []).find(c => c.id === activeChapterId) || (bookChapters || [])[0];
+        rawText = activeChap ? htmlToPlainText(activeChap.content || '') : '';
+    } else if (currentMode === 'A/V') {
+        rawText = avRowsWrapper.innerText || '';
+    } else {
+        rawText = editor.innerText || '';
+    }
+
+    const cleaned = rawText.replace(/\u200B/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleaned) return '';
+
+    const sentenceMatch = cleaned.match(/^.*?[.!?](?=\s|$)/);
+    const candidate = (sentenceMatch ? sentenceMatch[0] : cleaned.split('\n')[0]).trim();
+    return candidate.slice(0, 72);
+}
+
+function buildCurrentContentPayload() {
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        return JSON.stringify({
+            chapters: bookChapters,
+            activeChapterId: activeChapterId
+        });
+    }
+    const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
+    return stripSpellcheckMarkup(rawHtml);
+}
+
+function flushAutosaveNow() {
+    clearTimeout(autosaveTimeout);
+    const plainText = getWorkspacePlainText();
+    if (!plainText) return;
+
+    const payload = buildCurrentContentPayload();
+    const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    if (currentMode === 'Book') {
+        localStorage.setItem('draftroom_autosave_Book', payload);
+    } else {
+        localStorage.setItem('draftroom_autosave_' + currentMode, payload);
+    }
+
+    const drafts = getSavedDrafts();
+    const autoTitle = deriveFirstSentenceTitle() || `${currentMode} Draft`;
+
+    if (activeDraftId) {
+        const idx = drafts.findIndex(d => d.id === activeDraftId);
+        if (idx !== -1) {
+            const existing = drafts.splice(idx, 1)[0];
+            existing.mode = currentMode;
+            existing.content = payload;
+            existing.updatedAt = timestamp;
+            existing.intentionalWords = draftIntentionalWords;
+            if (!existing.customTitle) {
+                existing.title = autoTitle;
+            }
+            drafts.unshift(existing);
+            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+            if (draftsPanel && draftsPanel.classList.contains('open')) renderDraftsList();
+            return;
+        }
+    }
+
+    const newDraft = {
+        id: 'draft_' + Date.now(),
+        title: autoTitle,
+        customTitle: false,
+        mode: currentMode,
+        content: payload,
+        updatedAt: timestamp,
+        intentionalWords: draftIntentionalWords
+    };
+    drafts.unshift(newDraft);
+    activeDraftId = newDraft.id;
+    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+    if (draftsPanel && draftsPanel.classList.contains('open')) renderDraftsList();
+}
+
 function triggerAutosave() {
     clearTimeout(autosaveTimeout);
     autosaveTimeout = setTimeout(() => {
-        if (currentMode === 'Book') {
-            syncCurrentChapterToState();
-            const payload = JSON.stringify({
-                chapters: bookChapters,
-                activeChapterId: activeChapterId
-            });
-            localStorage.setItem('draftroom_autosave_Book', payload);
-        } else {
-            const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
-            const cleanHtml = stripSpellcheckMarkup(rawHtml);
-            localStorage.setItem('draftroom_autosave_' + currentMode, cleanHtml);
-        }
-        if (activeDraftId) updateExistingDraft(activeDraftId);
-    }, 800);
+        flushAutosaveNow();
+    }, 500);
 }
 
 function loadContent(mode) {
@@ -138,42 +223,35 @@ function getSavedDrafts() {
 }
 
 function promptSaveDraft() {
-    let defaultTitle = "";
-    if (activeDraftId) {
-        const existing = getSavedDrafts().find(d => d.id === activeDraftId);
-        if (existing) defaultTitle = existing.title;
-    }
-    if (!defaultTitle) {
-        let rawText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
-        defaultTitle = rawText.split('\n')[0].substring(0, 30) || `${currentMode} Draft`;
-    }
-    const title = prompt("Save Draft Title:", defaultTitle);
-    if (!title) return;
+    const plainText = getWorkspacePlainText();
+    if (!plainText) return;
 
     const drafts = getSavedDrafts();
-    let contentPayload = "";
+    let defaultTitle = deriveFirstSentenceTitle() || `${currentMode} Draft`;
 
-    if (currentMode === 'Book') {
-        syncCurrentChapterToState();
-        contentPayload = JSON.stringify({
-            chapters: bookChapters,
-            activeChapterId: activeChapterId
-        });
-    } else {
-        const rawHtml = currentMode === 'A/V' ? avRowsWrapper.innerHTML : editor.innerHTML;
-        contentPayload = stripSpellcheckMarkup(rawHtml);
+    if (activeDraftId) {
+        const existing = drafts.find(d => d.id === activeDraftId);
+        if (existing && existing.title) defaultTitle = existing.title;
     }
 
+    const title = prompt("Save Draft Title:", defaultTitle);
+    if (!title || !title.trim()) return;
+    const cleanTitle = title.trim();
+
+    const payload = buildCurrentContentPayload();
     const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     if (activeDraftId) {
         const idx = drafts.findIndex(d => d.id === activeDraftId);
         if (idx !== -1) {
-            drafts[idx].title = title;
-            drafts[idx].mode = currentMode;
-            drafts[idx].content = contentPayload;
-            drafts[idx].updatedAt = timestamp;
-            drafts[idx].intentionalWords = draftIntentionalWords;
+            const existing = drafts.splice(idx, 1)[0];
+            existing.title = cleanTitle;
+            existing.customTitle = true;
+            existing.mode = currentMode;
+            existing.content = payload;
+            existing.updatedAt = timestamp;
+            existing.intentionalWords = draftIntentionalWords;
+            drafts.unshift(existing);
             localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
             renderDraftsList();
             return;
@@ -182,9 +260,10 @@ function promptSaveDraft() {
 
     const newDraft = {
         id: 'draft_' + Date.now(),
-        title: title,
+        title: cleanTitle,
+        customTitle: true,
         mode: currentMode,
-        content: contentPayload,
+        content: payload,
         updatedAt: timestamp,
         intentionalWords: draftIntentionalWords
     };
