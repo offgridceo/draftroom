@@ -1418,6 +1418,9 @@
                 } else {
                     editor.innerHTML = snap.html || '';
                     setCaretCharOffset(editor, caretOffset);
+                    if (canvasEngine && currentMode !== 'A/V' && typeof window.draftRoomSyncCanvasFromEditor === 'function') {
+                        window.draftRoomSyncCanvasFromEditor(canvasEngine, editor);
+                    }
                 }
                 restoreScroll();
                 triggerAutosave();
