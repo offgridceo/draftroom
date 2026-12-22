@@ -1332,7 +1332,7 @@
         }
 
         function applyHistorySnapshot(snapStr) {
-            isApplyingHistory = true;
+            isRestoringHistory = true;
             const prevScrollTop = editorContainer.scrollTop;
             const prevAvScrollTop = avContainer ? avContainer.scrollTop : 0;
             const prevDocScrollTop = document.scrollingElement ? document.scrollingElement.scrollTop : 0;
@@ -1352,7 +1352,11 @@
             try {
                 const snap = JSON.parse(snapStr);
                 if (currentMode === 'A/V') {
-                    applyAvSnapshot(snap.av || []);
+                    if (typeof applyAvSnapshot === 'function') {
+                        applyAvSnapshot(snap.av || []);
+                    } else if (typeof snap.html === 'string') {
+                        avRowsWrapper.innerHTML = snap.html;
+                    }
                 } else {
                     editor.innerHTML = snap.html || '';
                 }
@@ -1361,15 +1365,12 @@
             } catch (e) {
                 console.error('History restore error:', e);
             } finally {
-                isApplyingHistory = false;
                 syncPaginationMetrics();
                 restoreScroll();
                 requestAnimationFrame(() => {
                     restoreScroll();
-                    requestAnimationFrame(() => {
-                        restoreScroll();
-                        editorContainer.style.scrollBehavior = prevBehavior;
-                    });
+                    editorContainer.style.scrollBehavior = prevBehavior;
+                    isRestoringHistory = false;
                 });
             }
         }
@@ -1550,77 +1551,25 @@
 
         function maintainCursorBreathingRoom() {
             const selection = window.getSelection();
-            if (!selection.rangeCount) return;
+            if (!selection || !selection.rangeCount) return;
 
             const range = selection.getRangeAt(0).cloneRange();
             range.collapse(true);
-            let rect = range.getBoundingClientRect();
+            const rect = range.getBoundingClientRect();
 
-            if (rect.top === 0 && rect.bottom === 0) {
-                const startNode = range.startContainer;
-                const el = startNode.nodeType === 1 ? startNode : startNode.parentElement;
-                if (el) rect = el.getBoundingClientRect();
-            }
+            // Do NOT fall back to the parent element's rect — that returns the whole editor height
+            if (!rect || (rect.top === 0 && rect.bottom === 0)) return;
 
-            if (rect && rect.bottom > 0) {
-                const containerRect = editorContainer.getBoundingClientRect();
-                const bottomComfortZone = containerRect.bottom - 180;
-                if (rect.bottom > bottomComfortZone) {
-                    editorContainer.scrollTop += (rect.bottom - bottomComfortZone);
-                }
+            const containerRect = editorContainer.getBoundingClientRect();
+            const bottomLimit = containerRect.bottom - 48;
+            if (rect.bottom > bottomLimit) {
+                editorContainer.scrollTop += (rect.bottom - bottomLimit);
             }
         }
 
         function normalizeLooseEditorBlocks() {
-            const hasLooseText = Array.from(editor.childNodes).some(
-                n => n.nodeType === Node.TEXT_NODE && n.nodeValue.trim().length > 0
-            );
-            if (!hasLooseText) return;
-
-            const sel = window.getSelection();
-            let marker = null;
-            if (sel && sel.rangeCount > 0 && editor.contains(sel.anchorNode)) {
-                try {
-                    const r = sel.getRangeAt(0).cloneRange();
-                    r.collapse(true);
-                    marker = document.createElement('span');
-                    marker.id = '__dr_caret_marker';
-                    r.insertNode(marker);
-                } catch (_) { marker = null; }
-            }
-
-            let curDiv = null;
-            const nodes = Array.from(editor.childNodes);
-            nodes.forEach(node => {
-                const isBlock = node.nodeType === Node.ELEMENT_NODE &&
-                    /^(DIV|P|PRE|BLOCKQUOTE|H[1-6]|UL|OL)$/.test(node.tagName);
-                if (isBlock) {
-                    curDiv = null;
-                } else if (node.nodeName === 'BR') {
-                    if (!curDiv) {
-                        const emptyDiv = document.createElement('div');
-                        emptyDiv.appendChild(document.createElement('br'));
-                        editor.insertBefore(emptyDiv, node);
-                    }
-                    node.remove();
-                    curDiv = null;
-                } else {
-                    if (!curDiv) {
-                        curDiv = document.createElement('div');
-                        editor.insertBefore(curDiv, node);
-                    }
-                    curDiv.appendChild(node);
-                }
-            });
-
-            if (marker && marker.parentNode) {
-                const restoreR = document.createRange();
-                restoreR.setStartBefore(marker);
-                restoreR.collapse(true);
-                marker.remove();
-                sel.removeAllRanges();
-                sel.addRange(restoreR);
-            }
+            // Kept as a no-op during live typing/undo to avoid caret & scroll resets
+            return;
         }
 
         function syncPaginationMetrics() {
@@ -1630,38 +1579,22 @@
                 return;
             }
 
-            normalizeLooseEditorBlocks();
+            const targetPaper = editor.closest('.editor-paper') || editor;
+            const pageHeightPx = (typeof PAGE_HEIGHT === 'number' && PAGE_HEIGHT > 0)
+                ? PAGE_HEIGHT
+                : 1056;
+
+            targetPaper.style.setProperty('--page-height', `${pageHeightPx}px`);
+            targetPaper.classList.add('dr-page-guides');
 
             const blocks = Array.from(editor.children);
             blocks.forEach(b => b.style.removeProperty('--page-break-push'));
             editor.style.removeProperty('min-height');
 
-            const targetPaper = (typeof editorPaper !== 'undefined' && editorPaper)
-                ? editorPaper
-                : editor.closest('.editor-paper');
-
-            const unitHeight = (typeof PAGE_UNIT_HEIGHT === 'number' && PAGE_UNIT_HEIGHT > 0)
-                ? PAGE_UNIT_HEIGHT
-                : ((typeof PAGE_HEIGHT === 'number' && PAGE_HEIGHT > 0) ? PAGE_HEIGHT : 1056);
-
-            if (targetPaper) {
-                const pageHeightPx = (typeof PAGE_HEIGHT === 'number' && PAGE_HEIGHT > 0)
-                    ? PAGE_HEIGHT
-                    : 1056;
-                targetPaper.style.setProperty('--page-height', `${pageHeightPx}px`);
-                targetPaper.classList.add('dr-page-guides');
-            }
-
-            const editorTop = editor.getBoundingClientRect().top;
-            let maxRelBottom = PAGE_HEIGHT - PAGE_MARGIN_V;
-            if (blocks.length > 0) {
-                const lastRect = blocks[blocks.length - 1].getBoundingClientRect();
-                maxRelBottom = Math.max(maxRelBottom, lastRect.bottom - editorTop);
-            }
-
-            const totalPages = Math.max(1, Math.floor(maxRelBottom / unitHeight) + 1);
+            const contentHeight = Math.max(editor.scrollHeight, pageHeightPx);
+            const totalPages = Math.max(1, Math.ceil(contentHeight / pageHeightPx));
             const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
-            const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / unitHeight) + 1));
+            const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / pageHeightPx) + 1));
             updateStatusPill(activePage, totalPages);
         }
 
@@ -1670,9 +1603,11 @@
            ===================================================================== */
         function setupEditorListeners() {
             editorContainer.addEventListener('scroll', () => {
-                const totalPages = Math.max(1, Math.round((editor.offsetHeight + PAGE_GAP) / PAGE_UNIT_HEIGHT));
+                const pageHeightPx = (typeof PAGE_HEIGHT === 'number' && PAGE_HEIGHT > 0) ? PAGE_HEIGHT : 1056;
+                const contentHeight = Math.max(editor.scrollHeight, pageHeightPx);
+                const totalPages = Math.max(1, Math.ceil(contentHeight / pageHeightPx));
                 const currentScrollCenter = editorContainer.scrollTop + (editorContainer.clientHeight * 0.45);
-                const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / PAGE_UNIT_HEIGHT) + 1));
+                const activePage = Math.min(totalPages, Math.max(1, Math.floor(currentScrollCenter / pageHeightPx) + 1));
                 updateStatusPill(activePage, totalPages);
                 closeSpellcheckPopup();
                 closeRichContextUI();
@@ -1747,13 +1682,13 @@
                             const escapeBreakDiv = document.createElement('div');
                             escapeBreakDiv.innerHTML = '<br>';
                             rangeNode.parentNode.insertBefore(escapeBreakDiv, rangeNode.nextSibling);
-                            
+
                             const newSelectionRange = document.createRange();
                             newSelectionRange.setStart(escapeBreakDiv, 0);
                             newSelectionRange.collapse(true);
                             selection.removeAllRanges();
                             selection.addRange(newSelectionRange);
-                            
+
                             pushHistorySnapshot(true);
                             triggerAutosave();
                             syncPaginationMetrics();
@@ -1769,18 +1704,18 @@
                         e.preventDefault();
                         document.execCommand('insertText', false, '    ');
                     }
-                    
+
                     const openClosePairs = { '{': '}', '(': ')', '[': ']', '"': '"', "'": "'" };
                     if (openClosePairs[e.key] !== undefined) {
                         e.preventDefault();
                         const matchingClosingChar = openClosePairs[e.key];
                         const cursorSelection = window.getSelection();
                         const cursorRange = cursorSelection.getRangeAt(0);
-                        
+
                         const bracketContainerSpan = document.createElement('span');
                         bracketContainerSpan.innerText = e.key + matchingClosingChar;
                         cursorRange.insertNode(bracketContainerSpan);
-                        
+
                         cursorRange.setStart(bracketContainerSpan.firstChild, 1);
                         cursorRange.collapse(true);
                         cursorSelection.removeAllRanges();
@@ -1803,8 +1738,6 @@
                         syncPaginationMetrics();
                     }, 10);
                 }
-
-                requestAnimationFrame(() => maintainCursorBreathingRoom());
             });
 
             editor.addEventListener('keyup', () => {
@@ -1876,20 +1809,6 @@
             if (!e.target.closest('#newDraftPopover') && !e.target.closest('#panelNewDraftBtn')) {
                 closeNewDraftPopover();
             }
-        });
-
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState === 'hidden' && typeof flushAutosaveNow === 'function') {
-                flushAutosaveNow();
-            }
-        });
-
-        window.addEventListener('pagehide', () => {
-            if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
-        });
-
-        window.addEventListener('beforeunload', () => {
-            if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
         });
 
         document.addEventListener('visibilitychange', () => {
