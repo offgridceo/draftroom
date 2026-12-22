@@ -2,18 +2,70 @@
    LOCALSTORAGE PERSISTENCE, JSON BACKUP/RESTORE & EXPORT ENGINE
    ========================================================================== */
 
-function updateFontFamily(fontVal) {
-    document.documentElement.style.setProperty('--font-family', fontVal);
-    localStorage.setItem('draftroom_font', fontVal);
+const MODE_DEFAULT_FONTS = {
+    Blank: "'Inter', sans-serif",
+    Book: "'Inter', sans-serif",
+    Screenplay: "'Courier Prime', monospace",
+    Lyrics: "'Space Grotesk', sans-serif",
+    'A/V': "'Inter', sans-serif",
+    Code: "'JetBrains Mono', monospace"
+};
+
+function getDefaultFontForMode(mode) {
+    const normalized = mode === 'Random' ? 'Blank' : mode;
+    return MODE_DEFAULT_FONTS[normalized] || "'Inter', sans-serif";
 }
 
-function loadFontSetting() {
-    const savedFont = localStorage.getItem('draftroom_font');
-    if (savedFont) {
-        document.documentElement.style.setProperty('--font-family', savedFont);
-        const select = document.getElementById('fontFamilySelect');
-        if (select) select.value = savedFont;
+function applyFontValue(fontVal) {
+    if (!fontVal) return;
+    document.documentElement.style.setProperty('--font-family', fontVal);
+    const select = document.getElementById('fontFamilySelect');
+    if (select) {
+        const hasOption = Array.from(select.options).some(opt => opt.value === fontVal);
+        if (hasOption) select.value = fontVal;
     }
+}
+
+function getActiveDraftFont() {
+    if (activeDraftId) {
+        const draft = getSavedDrafts().find(d => d.id === activeDraftId);
+        if (draft && draft.fontFamily) return draft.fontFamily;
+    }
+    return getDefaultFontForMode(currentMode);
+}
+
+function updateFontFamily(fontVal) {
+    applyFontValue(fontVal);
+    localStorage.setItem('draftroom_font', fontVal);
+
+    if (activeDraftId) {
+        const drafts = getSavedDrafts();
+        const idx = drafts.findIndex(d => d.id === activeDraftId);
+        if (idx !== -1) {
+            drafts[idx].fontFamily = fontVal;
+            drafts[idx].customFont = true;
+            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+        }
+    }
+}
+
+function loadFontSetting(modeOverride) {
+    const targetMode = modeOverride || currentMode || 'Blank';
+    let fontToUse = getDefaultFontForMode(targetMode);
+
+    if (activeDraftId) {
+        const draft = getSavedDrafts().find(d => d.id === activeDraftId);
+        if (draft && draft.fontFamily) {
+            fontToUse = draft.fontFamily;
+        }
+    } else if (!modeOverride) {
+        const savedFont = localStorage.getItem('draftroom_font');
+        if (savedFont && targetMode === 'Blank') {
+            fontToUse = savedFont;
+        }
+    }
+
+    applyFontValue(fontToUse);
 }
 
 function getWorkspacePlainText() {
@@ -79,6 +131,7 @@ function flushAutosaveNow() {
 
     const drafts = getSavedDrafts();
     const autoTitle = deriveFirstSentenceTitle() || `${currentMode} Draft`;
+    const currentFont = document.documentElement.style.getPropertyValue('--font-family') || getDefaultFontForMode(currentMode);
 
     if (activeDraftId) {
         const idx = drafts.findIndex(d => d.id === activeDraftId);
@@ -88,6 +141,7 @@ function flushAutosaveNow() {
             existing.content = payload;
             existing.updatedAt = timestamp;
             existing.intentionalWords = draftIntentionalWords;
+            existing.fontFamily = existing.fontFamily || currentFont;
             if (!existing.customTitle) {
                 existing.title = autoTitle;
             }
@@ -103,6 +157,8 @@ function flushAutosaveNow() {
         title: autoTitle,
         customTitle: false,
         mode: currentMode,
+        fontFamily: currentFont,
+        customFont: false,
         content: payload,
         updatedAt: timestamp,
         intentionalWords: draftIntentionalWords
@@ -171,6 +227,7 @@ function createNewDraftWithMode(mode) {
     localStorage.removeItem('draftroom_autosave_' + normalizedMode);
 
     switchMode(normalizedMode, true);
+    applyFontValue(getDefaultFontForMode(normalizedMode));
 
     if (normalizedMode === 'Book') {
         const firstId = 'chap_' + Date.now();
@@ -228,10 +285,14 @@ function promptSaveDraft() {
 
     const drafts = getSavedDrafts();
     let defaultTitle = deriveFirstSentenceTitle() || `${currentMode} Draft`;
+    let existingFont = document.documentElement.style.getPropertyValue('--font-family') || getDefaultFontForMode(currentMode);
 
     if (activeDraftId) {
         const existing = drafts.find(d => d.id === activeDraftId);
-        if (existing && existing.title) defaultTitle = existing.title;
+        if (existing) {
+            if (existing.title) defaultTitle = existing.title;
+            if (existing.fontFamily) existingFont = existing.fontFamily;
+        }
     }
 
     const title = prompt("Save Draft Title:", defaultTitle);
@@ -248,6 +309,7 @@ function promptSaveDraft() {
             existing.title = cleanTitle;
             existing.customTitle = true;
             existing.mode = currentMode;
+            existing.fontFamily = existingFont;
             existing.content = payload;
             existing.updatedAt = timestamp;
             existing.intentionalWords = draftIntentionalWords;
@@ -263,6 +325,8 @@ function promptSaveDraft() {
         title: cleanTitle,
         customTitle: true,
         mode: currentMode,
+        fontFamily: existingFont,
+        customFont: existingFont !== getDefaultFontForMode(currentMode),
         content: payload,
         updatedAt: timestamp,
         intentionalWords: draftIntentionalWords
@@ -279,6 +343,7 @@ function updateExistingDraft(id) {
     if (idx !== -1) {
         drafts[idx].content = buildCurrentContentPayload();
         drafts[idx].mode = currentMode;
+        drafts[idx].fontFamily = drafts[idx].fontFamily || document.documentElement.style.getPropertyValue('--font-family') || getDefaultFontForMode(currentMode);
         drafts[idx].updatedAt = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         drafts[idx].intentionalWords = draftIntentionalWords;
         localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
@@ -297,6 +362,7 @@ function loadSavedDraft(id) {
 
     const normalizedMode = draft.mode === 'Random' ? 'Blank' : draft.mode;
     switchMode(normalizedMode, true);
+    applyFontValue(draft.fontFamily || getDefaultFontForMode(normalizedMode));
 
     if (normalizedMode === 'Book') {
         try {
