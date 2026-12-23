@@ -169,14 +169,15 @@ function flushAutosaveNow() {
     if (draftsPanel && draftsPanel.classList.contains('open')) renderDraftsList();
 }
 
+const SAVED_DRAFTS_KEY = 'draftroom_saved_drafts';
 const DRAFT_FOLDERS_KEY = 'draftroom_folders_v1';
 
-function getDraftFolders() {
-    try { return JSON.parse(localStorage.getItem(DRAFT_FOLDERS_KEY) || '[]'); } catch (_) { return []; }
+function getSavedDrafts() {
+    try { return JSON.parse(localStorage.getItem(SAVED_DRAFTS_KEY) || '[]'); } catch (_) { return []; }
 }
 
-function saveDraftFolders(folders) {
-    localStorage.setItem(DRAFT_FOLDERS_KEY, JSON.stringify(folders || []));
+function saveDraftsArray(drafts) {
+    localStorage.setItem(SAVED_DRAFTS_KEY, JSON.stringify(Array.isArray(drafts) ? drafts : []));
 }
 
 function createDraftFolder(name) {
