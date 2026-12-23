@@ -1457,8 +1457,9 @@
         currentMode = 'Blank';
         activeDraftId = null;
         editor.className = 'editor-paper mode-blank';
+        editor.innerHTML = '';
         loadFontSetting('Blank');
-        if (typeof loadContent === 'function') loadContent('Blank');
+        if (typeof loadContent === 'function') loadContent('Blank', { restoreToEditor: false });
         setupEditorListeners();
         setupRichContextMenu();
         setupSpellcheckMenu();
@@ -2530,6 +2531,24 @@
             else renderDraftsList();
         }
 
+        function buildFolderFileTile(draft) {
+            const tile = document.createElement('div');
+            tile.className = 'folder-tile';
+            tile.innerHTML = `
+                <svg width="38" height="44" viewBox="0 0 38 44" fill="none">
+                    <path d="M6 3h18l8 8v30H6V3Z" fill="rgba(255,255,255,0.04)" stroke="#a1a1aa" stroke-width="2"/>
+                    <path d="M24 3v8h8" stroke="#a1a1aa" stroke-width="2"/>
+                </svg>
+                <div class="folder-tile-label">${draft.title || 'Untitled Draft'}</div>
+            `;
+            tile.onclick = () => {
+                closeHeaderPopovers();
+                if (typeof loadSavedDraft === 'function') loadSavedDraft(draft.id);
+            };
+            tile.oncontextmenu = (e) => openDraftContextMenu(e, draft.id);
+            return tile;
+        }
+
         function renderFoldersGrid() {
             const wrap = document.getElementById('foldersViewContainer');
             const folders = typeof getDraftFolders === 'function' ? getDraftFolders() : [];
@@ -2541,7 +2560,7 @@
                 back.onclick = () => { activeFolderFilterId = null; renderFoldersGrid(); };
                 wrap.appendChild(back);
                 const drafts = (typeof getSavedDrafts === 'function' ? getSavedDrafts() : []).filter(d => d.folderId === activeFolderFilterId);
-                drafts.forEach(d => wrap.appendChild(buildDraftCardElement(d)));
+                drafts.forEach(d => wrap.appendChild(buildFolderFileTile(d)));
                 return;
             }
             folders.forEach(f => {
@@ -2571,16 +2590,40 @@
             pop.classList.add('open');
         }
 
+        function renameDraftFlow(draftId) {
+            closeHeaderPopovers();
+            const drafts = typeof getSavedDrafts === 'function' ? getSavedDrafts() : [];
+            const target = drafts.find(d => d.id === draftId);
+            const next = window.prompt('Rename draft:', target ? (target.title || '') : '');
+            if (!next || typeof renameSavedDraft !== 'function') return;
+            renameSavedDraft(draftId, next);
+            if (activeDraftsTab === 'folders') renderFoldersGrid();
+            else renderDraftsList();
+        }
+
         function openDraftContextMenu(e, draftId) {
             e.preventDefault();
+            e.stopPropagation();
             const folders = typeof getDraftFolders === 'function' ? getDraftFolders() : [];
             const pop = document.getElementById('contextMenuPopover');
-            const items = folders.map(f => `<button class="new-draft-mode-btn" onclick="moveDraftToFolderFlow('${draftId}','${f.id}')"><span class="new-draft-mode-title">Move → ${f.name}</span></button>`).join('');
-            pop.innerHTML = items || `<div class="new-draft-mode-sub" style="padding:8px;">No folders yet</div>`;
+            const moveItems = folders.map(f => `<button class="new-draft-mode-btn" onclick="moveDraftToFolderFlow('${draftId}','${f.id}')"><span class="new-draft-mode-title">Move → ${f.name}</span></button>`).join('');
+            const renameBtn = `<button class="new-draft-mode-btn" onclick="renameDraftFlow('${draftId}')"><span class="new-draft-mode-title">Rename</span></button>`;
+            const delBtn = `<button class="new-draft-mode-btn" onclick="closeHeaderPopovers(); deleteSavedDraft('${draftId}');"><span class="new-draft-mode-title" style="color:#ef4444;">Delete</span></button>`;
+            pop.innerHTML = (moveItems || `<div class="new-draft-mode-sub" style="padding:8px;">No folders yet</div>`) + renameBtn + delBtn;
             pop.style.left = `${Math.min(window.innerWidth - 200, e.clientX)}px`;
-            pop.style.top = `${Math.min(window.innerHeight - 180, e.clientY)}px`;
+            pop.style.top = `${Math.min(window.innerHeight - 200, e.clientY)}px`;
             pop.classList.add('open');
         }
+
+        document.addEventListener('mousedown', (e) => {
+            if (!e.target.closest('#contextMenuPopover, #headerBackupPopover, #headerExportPopover, #newDraftPopover, #headerBackupBtn, #headerExportBtn, .draft-icon-btn')) {
+                closeHeaderPopovers();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') closeHeaderPopovers();
+        });
 
         function exportMarkdown() {
             const md = (editor.innerText || '').replace(/\n{3,}/g, '\n\n');
@@ -2683,13 +2726,16 @@
             const now = Date.now();
             const idx = drafts.findIndex(d => d.id === activeDraftId);
 
+            const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
             const record = {
-                id: idx >= 0 ? drafts[idx].id : ('dr_' + now.toString(36)),
+                id: idx >= 0 ? drafts[idx].id : ('draft_' + now),
                 title,
+                customTitle: true,
                 mode: currentMode,
+                content: html,
                 html,
                 folderId,
-                updatedAt: now
+                updatedAt: timestamp
             };
 
             if (idx >= 0) drafts.splice(idx, 1);
