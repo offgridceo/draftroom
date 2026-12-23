@@ -194,16 +194,28 @@
             gap: 8px;
             margin-bottom: 14px;
         }
-        .backup-action-btn {
-            flex: 1;
-            justify-content: center;
-            font-family: 'Space Grotesk', sans-serif;
-            font-size: 0.74rem;
-            font-weight: 700;
-            letter-spacing: 0.5px;
-            padding: 7px 8px;
-            color: #a1a1aa;
-        }
+        .draft-search-input { flex: 1; min-width: 0; background: var(--bg-color); border: 1px solid var(--border-color); color: var(--text-color); padding: 5px 10px; border-radius: 5px; font-size: 0.85rem; outline: none; }
+        .draft-search-input:focus { border-color: var(--accent-color); }
+        .drafts-tabs-bar { display: flex; gap: 4px; padding: 0 2px; }
+        .draft-tab { flex: 1; background: var(--panel-bg); color: #a1a1aa; border: 1px solid var(--border-color); border-bottom: none; border-radius: 8px 8px 0 0; padding: 8px 10px; font-family: 'Space Grotesk', sans-serif; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+        .draft-tab.active { background: var(--bg-color); color: #ffffff; position: relative; top: 1px; }
+        .drafts-tab-surface { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bg-color); border: 1px solid var(--border-color); border-radius: 0 0 8px 8px; padding: 10px; overflow: hidden; }
+        .folders-grid-wrap { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; overflow-y: auto; align-content: start; }
+        .folder-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+        .folder-tile:hover { background: var(--panel-bg); border-color: var(--border-color); }
+        .folder-tile-label { font-size: 0.75rem; color: #e2e8f0; text-align: center; word-break: break-word; }
+        .draft-card-actions { display: flex; gap: 6px; align-items: center; position: relative; }
+        .draft-icon-btn { background: transparent; border: 1px solid transparent; color: #a1a1aa; cursor: pointer; padding: 2px 5px; border-radius: 4px; font-size: 0.82rem; }
+        .draft-icon-btn:hover { background: var(--border-color); color: #ffffff; }
+        .draft-confirm-pop { position: absolute; right: 0; bottom: 110%; background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 6px 8px; display: flex; gap: 6px; align-items: center; white-space: nowrap; z-index: 60; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.75); font-size: 0.74rem; }
+        .draft-confirm-del { background: #ef4444; color: #fff; border: none; border-radius: 4px; padding: 3px 8px; cursor: pointer; font-weight: 700; }
+        .dr-modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.65); display: flex; align-items: center; justify-content: center; z-index: 1400; }
+        .dr-modal-card { width: 360px; max-width: calc(100vw - 24px); background: var(--panel-bg); border: 1px solid var(--border-color); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+        .dr-modal-title { font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1rem; color: #fff; }
+        .dr-modal-label { font-size: 0.75rem; color: #a1a1aa; text-transform: uppercase; letter-spacing: 0.8px; }
+        .dr-modal-input, .dr-modal-select { width: 100%; background: var(--bg-color); border: 1px solid var(--border-color); color: var(--text-color); padding: 8px 10px; border-radius: 6px; outline: none; }
+        .dr-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+        .dr-primary-btn { border-color: var(--accent-color); color: #fff; }
         .backup-action-btn:hover {
             color: #ffffff;
             border-color: var(--accent-color);
@@ -972,24 +984,31 @@
         </div>
         <div class="mode-status-indicator" id="headerModeIndicator">[ Lyrics Active ]</div>
         <div class="actions">
-            <button class="control-btn" onclick="exportTXT()">Export TXT</button>
-            <button class="control-btn" onclick="exportPDF()">Export PDF</button>
+            <button class="control-btn" id="headerBackupBtn" onclick="toggleHeaderBackupPopover(event)" title="Backup & Restore (.json)">↑/↓</button>
+            <button class="control-btn" id="headerExportBtn" onclick="toggleHeaderExportPopover(event)">Export ▾</button>
         </div>
     </header>
 
     <div class="workspace">
         <div class="drafts-panel" id="draftsPanel">
-            <div class="drafts-header">
-                <span>DRAFTS</span>
-                <button class="control-btn" style="padding: 4px 8px;" onclick="toggleDraftsPanel()">✕</button>
+            <div class="drafts-header" id="draftsHeader">
+                <span id="draftsHeaderTitle">DRAFTS</span>
+                <input type="text" id="draftSearchInput" class="draft-search-input" placeholder="Search title or words..." oninput="handleDraftSearchInput(this.value)" onkeydown="handleDraftSearchKeydown(event)" style="display:none;">
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <button class="control-btn" id="draftSearchToggleBtn" style="padding: 4px 8px;" onclick="toggleDraftSearch()" title="Search drafts">🔍</button>
+                    <button class="control-btn" style="padding: 4px 8px;" onclick="toggleDraftsPanel()">✕</button>
+                </div>
             </div>
             <button class="control-btn panel-new-draft-btn" id="panelNewDraftBtn" onclick="toggleNewDraftPopover()">+ New Draft</button>
-            <div class="drafts-backup-bar">
-                <button class="control-btn backup-action-btn" onclick="exportJSONBackup()" title="Download full workspace .json backup">↓ Export Backup</button>
-                <button class="control-btn backup-action-btn" onclick="triggerImportJSONBackup()" title="Restore drafts from a .json backup file">↑ Import Backup</button>
-                <input type="file" id="jsonBackupFileInput" accept=".json,application/json" style="display:none;" onchange="handleJSONBackupImport(event)">
+            <div class="drafts-tabs-bar" role="tablist">
+                <button class="draft-tab active" id="tabSavedDrafts" onclick="switchDraftsTab('drafts')">Saved Drafts</button>
+                <button class="draft-tab" id="tabFolders" onclick="switchDraftsTab('folders')">Folders</button>
             </div>
-            <div class="drafts-list" id="draftsListContainer"></div>
+            <div class="drafts-tab-surface" id="draftsTabSurface">
+                <div class="drafts-list" id="draftsListContainer"></div>
+                <div class="folders-grid-wrap" id="foldersViewContainer" style="display:none;"></div>
+            </div>
+            <input type="file" id="jsonBackupFileInput" accept=".json,application/json" style="display:none;" onchange="handleJSONBackupImport(event)">
         </div>
 
         <!-- Left Sidebar (Typography & Scaling Only) -->
@@ -1085,6 +1104,48 @@
             <span class="new-draft-mode-sub">Unstructured writing sheet</span>
         </button>
     </div>
+
+    <div class="new-draft-popover" id="headerBackupPopover">
+        <button class="new-draft-mode-btn" onclick="exportJSONBackup(); closeHeaderPopovers();">
+            <span class="new-draft-mode-title">Export Backup</span>
+            <span class="new-draft-mode-sub">Download full workspace .json</span>
+        </button>
+        <button class="new-draft-mode-btn" onclick="triggerImportJSONBackup(); closeHeaderPopovers();">
+            <span class="new-draft-mode-title">Import Backup</span>
+            <span class="new-draft-mode-sub">Restore from .json file</span>
+        </button>
+    </div>
+
+    <div class="new-draft-popover" id="headerExportPopover">
+        <button class="new-draft-mode-btn" onclick="exportTXT(); closeHeaderPopovers();"><span class="new-draft-mode-title">TXT</span><span class="new-draft-mode-sub">Plain text</span></button>
+        <button class="new-draft-mode-btn" onclick="exportPDF(); closeHeaderPopovers();"><span class="new-draft-mode-title">PDF</span><span class="new-draft-mode-sub">Print / Save as PDF</span></button>
+        <button class="new-draft-mode-btn" onclick="exportMarkdown(); closeHeaderPopovers();"><span class="new-draft-mode-title">Markdown (.md)</span><span class="new-draft-mode-sub">Clean headings & lists</span></button>
+        <button class="new-draft-mode-btn" onclick="exportHTML(); closeHeaderPopovers();"><span class="new-draft-mode-title">HTML (.html)</span><span class="new-draft-mode-sub">Styled document</span></button>
+        <button class="new-draft-mode-btn" onclick="exportDraftJSON(); closeHeaderPopovers();"><span class="new-draft-mode-title">JSON (.json)</span><span class="new-draft-mode-sub">Single draft data</span></button>
+    </div>
+
+    <div class="dr-modal-backdrop" id="saveDraftModal" style="display:none;">
+        <div class="dr-modal-card" onkeydown="handleSaveModalKeydown(event)">
+            <div class="dr-modal-title">Save Draft</div>
+            <label class="dr-modal-label" for="saveDraftTitleInput">Title</label>
+            <input type="text" id="saveDraftTitleInput" class="dr-modal-input" placeholder="Draft title...">
+            <label class="dr-modal-label" for="saveDraftFolderSelect">Folder</label>
+            <div style="display:flex; gap:8px;">
+                <select id="saveDraftFolderSelect" class="dr-modal-select"></select>
+                <button type="button" class="control-btn" onclick="toggleInlineNewFolderInModal()">+ Folder</button>
+            </div>
+            <div id="inlineNewFolderRow" style="display:none; gap:8px; margin-top:8px;">
+                <input type="text" id="inlineNewFolderInput" class="dr-modal-input" placeholder="New folder name...">
+                <button type="button" class="control-btn" onclick="createFolderFromSaveModal()">Add</button>
+            </div>
+            <div class="dr-modal-actions">
+                <button type="button" class="control-btn" onclick="closeSaveDraftModal()">Cancel</button>
+                <button type="button" class="control-btn dr-primary-btn" onclick="confirmSaveDraftModal()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="new-draft-popover" id="contextMenuPopover"></div>
 
     <!-- Floating Horizontal Rich-Text Context Toolbar -->
     <div class="rich-context-bar" id="richContextBar">
@@ -2409,6 +2470,135 @@
                     closeRichContextUI();
                 }
             });
+        }
+
+        let activeDraftsTab = 'drafts';
+        let activeFolderFilterId = null;
+        let draftSearchQuery = '';
+        let pendingDeleteDraftId = null;
+
+        function closeHeaderPopovers() {
+            ['newDraftPopover', 'headerBackupPopover', 'headerExportPopover', 'contextMenuPopover'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.classList.remove('open');
+            });
+        }
+
+        function openPopoverUnder(popoverId, anchorEl) {
+            const pop = document.getElementById(popoverId);
+            if (!pop || !anchorEl) return;
+            const wasOpen = pop.classList.contains('open');
+            closeHeaderPopovers();
+            if (wasOpen) return;
+            const r = anchorEl.getBoundingClientRect();
+            pop.style.left = `${Math.max(10, Math.min(window.innerWidth - 220, r.left))}px`;
+            pop.style.top = `${r.bottom + 8}px`;
+            pop.classList.add('open');
+        }
+
+        function toggleHeaderBackupPopover(e) { openPopoverUnder('headerBackupPopover', e.currentTarget); }
+        function toggleHeaderExportPopover(e) { openPopoverUnder('headerExportPopover', e.currentTarget); }
+
+        function toggleDraftSearch() {
+            const inp = document.getElementById('draftSearchInput');
+            const title = document.getElementById('draftsHeaderTitle');
+            const open = inp.style.display !== 'none';
+            if (open) {
+                inp.value = '';
+                draftSearchQuery = '';
+                inp.style.display = 'none';
+                title.style.display = '';
+                renderDraftsList();
+            } else {
+                title.style.display = 'none';
+                inp.style.display = '';
+                inp.focus();
+            }
+        }
+
+        function handleDraftSearchInput(val) { draftSearchQuery = (val || '').trim().toLowerCase(); renderDraftsList(); }
+        function handleDraftSearchKeydown(e) { if (e.key === 'Escape') toggleDraftSearch(); }
+
+        function switchDraftsTab(tab) {
+            activeDraftsTab = tab;
+            pendingDeleteDraftId = null;
+            document.getElementById('tabSavedDrafts').classList.toggle('active', tab === 'drafts');
+            document.getElementById('tabFolders').classList.toggle('active', tab === 'folders');
+            document.getElementById('draftsListContainer').style.display = tab === 'drafts' ? 'flex' : 'none';
+            document.getElementById('foldersViewContainer').style.display = tab === 'folders' ? 'grid' : 'none';
+            if (tab === 'folders') renderFoldersGrid();
+            else renderDraftsList();
+        }
+
+        function renderFoldersGrid() {
+            const wrap = document.getElementById('foldersViewContainer');
+            const folders = typeof getDraftFolders === 'function' ? getDraftFolders() : [];
+            wrap.innerHTML = '';
+            if (activeFolderFilterId) {
+                const back = document.createElement('div');
+                back.className = 'folder-tile';
+                back.innerHTML = `<div class="folder-tile-label">← All Folders</div>`;
+                back.onclick = () => { activeFolderFilterId = null; renderFoldersGrid(); };
+                wrap.appendChild(back);
+                const drafts = (typeof getSavedDrafts === 'function' ? getSavedDrafts() : []).filter(d => d.folderId === activeFolderFilterId);
+                drafts.forEach(d => wrap.appendChild(buildDraftCardElement(d)));
+                return;
+            }
+            folders.forEach(f => {
+                const tile = document.createElement('div');
+                tile.className = 'folder-tile';
+                tile.innerHTML = `<svg width="42" height="34" viewBox="0 0 48 38" fill="none"><path d="M2 8a4 4 0 0 1 4-4h12l4 5h20a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8Z" fill="rgba(153,0,28,0.18)" stroke="#b91c3c" stroke-width="2.2"/></svg><div class="folder-tile-label">${f.name}</div>`;
+                tile.onclick = () => { activeFolderFilterId = f.id; renderFoldersGrid(); };
+                tile.oncontextmenu = (e) => openFolderContextMenu(e, f.id);
+                wrap.appendChild(tile);
+            });
+            const addTile = document.createElement('div');
+            addTile.className = 'folder-tile';
+            addTile.innerHTML = `<div style="font-size:1.5rem;line-height:34px;color:#a1a1aa;">+</div><div class="folder-tile-label">New Folder</div>`;
+            addTile.onclick = () => promptNewFolderName();
+            wrap.appendChild(addTile);
+        }
+
+        function openFolderContextMenu(e, folderId) {
+            e.preventDefault();
+            const pop = document.getElementById('contextMenuPopover');
+            pop.innerHTML = `
+                <button class="new-draft-mode-btn" onclick="renameFolderFlow('${folderId}')"><span class="new-draft-mode-title">Rename</span></button>
+                <button class="new-draft-mode-btn" onclick="deleteFolderFlow('${folderId}')"><span class="new-draft-mode-title" style="color:#ef4444;">Delete Folder</span></button>
+            `;
+            pop.style.left = `${Math.min(window.innerWidth - 180, e.clientX)}px`;
+            pop.style.top = `${Math.min(window.innerHeight - 120, e.clientY)}px`;
+            pop.classList.add('open');
+        }
+
+        function openDraftContextMenu(e, draftId) {
+            e.preventDefault();
+            const folders = typeof getDraftFolders === 'function' ? getDraftFolders() : [];
+            const pop = document.getElementById('contextMenuPopover');
+            const items = folders.map(f => `<button class="new-draft-mode-btn" onclick="moveDraftToFolderFlow('${draftId}','${f.id}')"><span class="new-draft-mode-title">Move → ${f.name}</span></button>`).join('');
+            pop.innerHTML = items || `<div class="new-draft-mode-sub" style="padding:8px;">No folders yet</div>`;
+            pop.style.left = `${Math.min(window.innerWidth - 200, e.clientX)}px`;
+            pop.style.top = `${Math.min(window.innerHeight - 180, e.clientY)}px`;
+            pop.classList.add('open');
+        }
+
+        function exportMarkdown() {
+            const md = (editor.innerText || '').replace(/\n{3,}/g, '\n\n');
+            downloadBlobFile('draft.md', 'text/markdown;charset=utf-8', md);
+        }
+        function exportHTML() {
+            downloadBlobFile('draft.html', 'text/html;charset=utf-8', `<!doctype html><meta charset="utf-8"><body style="background:#121214;color:#e2e8f0;font-family:Inter,sans-serif;padding:40px;">${editor.innerHTML}</body>`);
+        }
+        function exportDraftJSON() {
+            const payload = JSON.stringify({ id: activeDraftId, mode: currentMode, html: editor.innerHTML, exportedAt: new Date().toISOString() }, null, 2);
+            downloadBlobFile('draft.json', 'application/json', payload);
+        }
+        function downloadBlobFile(name, mime, content) {
+            const blob = new Blob([content], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = name; a.click();
+            URL.revokeObjectURL(url);
         }
     </script>
 </body>
