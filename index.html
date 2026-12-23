@@ -2566,7 +2566,7 @@
             folders.forEach(f => {
                 const tile = document.createElement('div');
                 tile.className = 'folder-tile';
-                tile.innerHTML = `<svg width="42" height="34" viewBox="0 0 48 38" fill="none"><path d="M2 8a4 4 0 0 1 4-4h12l4 5h20a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8Z" fill="rgba(153,0,28,0.18)" stroke="#b91c3c" stroke-width="2.2"/></svg><div class="folder-tile-label">${f.name}</div>`;
+                tile.innerHTML = `<svg width="42" height="34" viewBox="0 0 48 38" fill="none"><path d="M2 8a4 4 0 0 1 4-4h12l4 5h20a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8Z" fill="rgba(255,65,60,0.16)" stroke="#ff413c" stroke-width="2.2"/></svg><div class="folder-tile-label">${f.name}</div>`;
                 tile.onclick = () => { activeFolderFilterId = f.id; renderFoldersGrid(); };
                 tile.oncontextmenu = (e) => openFolderContextMenu(e, f.id);
                 wrap.appendChild(tile);
