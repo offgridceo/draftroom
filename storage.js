@@ -169,12 +169,47 @@ function flushAutosaveNow() {
     if (draftsPanel && draftsPanel.classList.contains('open')) renderDraftsList();
 }
 
-function triggerAutosave() {
-    clearTimeout(autosaveTimeout);
-    autosaveTimeout = setTimeout(() => {
-        flushAutosaveNow();
-    }, 500);
+const DRAFT_FOLDERS_KEY = 'draftroom_folders_v1';
+
+function getDraftFolders() {
+    try { return JSON.parse(localStorage.getItem(DRAFT_FOLDERS_KEY) || '[]'); } catch (_) { return []; }
 }
+
+function saveDraftFolders(folders) {
+    localStorage.setItem(DRAFT_FOLDERS_KEY, JSON.stringify(folders || []));
+}
+
+function createDraftFolder(name) {
+    const clean = (name || '').trim();
+    if (!clean) return null;
+    const folders = getDraftFolders();
+    const folder = { id: 'fld_' + Date.now().toString(36), name: clean, createdAt: Date.now() };
+    folders.push(folder);
+    saveDraftFolders(folders);
+    return folder;
+}
+
+function renameDraftFolder(folderId, name) {
+    const clean = (name || '').trim();
+    if (!clean) return;
+    saveDraftFolders(getDraftFolders().map(f => f.id === folderId ? { ...f, name: clean } : f));
+}
+
+function deleteDraftFolder(folderId) {
+    saveDraftFolders(getDraftFolders().filter(f => f.id !== folderId));
+    const drafts = typeof getSavedDrafts === 'function' ? getSavedDrafts() : [];
+    drafts.forEach(d => { if (d.folderId === folderId) d.folderId = null; });
+    if (typeof saveDraftsArray === 'function') saveDraftsArray(drafts);
+}
+
+function matchesDraftSearch(draft, query) {
+    if (!query) return true;
+    const q = query.toLowerCase();
+    const plain = (draft.html || draft.content || '').replace(/<[^>]+>/g, ' ').toLowerCase();
+    return (draft.title || '').toLowerCase().includes(q) || (draft.mode || '').toLowerCase().includes(q) || plain.includes(q);
+}
+
+function triggerAutosave() {
 
 function loadContent(mode) {
     if (mode === 'Random') mode = 'Blank';
@@ -275,8 +310,11 @@ function triggerNewDraftFlow() {
 }
 
 function getSavedDrafts() {
-    try { return JSON.parse(localStorage.getItem('draftroom_saved_drafts') || '[]'); }
-    catch (e) { return []; }
+    try { return JSON.parse(localStorage.getItem('draftroom_saved_drafts') || '[]'); } catch (_) { return []; }
+}
+
+function saveDraftsArray(drafts) {
+    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts || []));
 }
 
 function promptSaveDraft() {
