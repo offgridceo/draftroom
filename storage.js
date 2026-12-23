@@ -2,6 +2,9 @@
    LOCALSTORAGE PERSISTENCE, JSON BACKUP/RESTORE & EXPORT ENGINE
    ========================================================================== */
 
+const SAVED_DRAFTS_KEY = 'draftroom_saved_drafts';
+const DRAFT_FOLDERS_KEY = 'draftroom_folders_v1';
+
 const MODE_DEFAULT_FONTS = {
     Blank: "'Inter', sans-serif",
     Book: "'Inter', sans-serif",
@@ -26,6 +29,57 @@ function applyFontValue(fontVal) {
     }
 }
 
+function getSavedDrafts() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(SAVED_DRAFTS_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function saveDraftsArray(drafts) {
+    localStorage.setItem(SAVED_DRAFTS_KEY, JSON.stringify(Array.isArray(drafts) ? drafts : []));
+}
+
+function getDraftFolders() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(DRAFT_FOLDERS_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function saveDraftFolders(folders) {
+    localStorage.setItem(DRAFT_FOLDERS_KEY, JSON.stringify(Array.isArray(folders) ? folders : []));
+}
+
+function createDraftFolder(name) {
+    const clean = (name || '').trim();
+    if (!clean) return null;
+    const folders = getDraftFolders();
+    const folder = { id: 'fld_' + Date.now().toString(36), name: clean, createdAt: Date.now() };
+    folders.push(folder);
+    saveDraftFolders(folders);
+    return folder;
+}
+
+function renameDraftFolder(folderId, name) {
+    const clean = (name || '').trim();
+    if (!clean) return;
+    saveDraftFolders(getDraftFolders().map(f => f.id === folderId ? { ...f, name: clean } : f));
+}
+
+function deleteDraftFolder(folderId) {
+    saveDraftFolders(getDraftFolders().filter(f => f.id !== folderId));
+    const drafts = getSavedDrafts();
+    drafts.forEach(d => {
+        if (d.folderId === folderId) d.folderId = null;
+    });
+    saveDraftsArray(drafts);
+}
+
 function getActiveDraftFont() {
     if (activeDraftId) {
         const draft = getSavedDrafts().find(d => d.id === activeDraftId);
@@ -44,7 +98,7 @@ function updateFontFamily(fontVal) {
         if (idx !== -1) {
             drafts[idx].fontFamily = fontVal;
             drafts[idx].customFont = true;
-            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+            saveDraftsArray(drafts);
         }
     }
 }
@@ -66,6 +120,37 @@ function loadFontSetting(modeOverride) {
     }
 
     applyFontValue(fontToUse);
+}
+
+function htmlToPlainText(htmlStr) {
+    const temp = document.createElement('div');
+    temp.innerHTML = stripSpellcheckMarkup(htmlStr || '');
+    return (temp.innerText || '').replace(/\u200B/g, '').trim();
+}
+
+function getDraftSearchableText(draft) {
+    if (!draft) return '';
+    const raw = draft.content || draft.html || '';
+    if (draft.mode === 'Book') {
+        try {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.chapters)) {
+                return parsed.chapters
+                    .map(c => `${c.title || ''} ${htmlToPlainText(c.content || '')} ${c.notes || ''}`)
+                    .join(' ')
+                    .toLowerCase();
+            }
+        } catch (_) {}
+    }
+    return htmlToPlainText(raw).toLowerCase();
+}
+
+function matchesDraftSearch(draft, query) {
+    const q = (query || '').trim().toLowerCase();
+    if (!q) return true;
+    const title = (draft.title || '').toLowerCase();
+    const mode = (draft.mode || '').toLowerCase();
+    return title.includes(q) || mode.includes(q) || getDraftSearchableText(draft).includes(q);
 }
 
 function getWorkspacePlainText() {
@@ -146,7 +231,7 @@ function flushAutosaveNow() {
                 existing.title = autoTitle;
             }
             drafts.unshift(existing);
-            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+            saveDraftsArray(drafts);
             if (draftsPanel && draftsPanel.classList.contains('open')) renderDraftsList();
             return;
         }
@@ -156,6 +241,7 @@ function flushAutosaveNow() {
         id: 'draft_' + Date.now(),
         title: autoTitle,
         customTitle: false,
+        folderId: null,
         mode: currentMode,
         fontFamily: currentFont,
         customFont: false,
@@ -165,52 +251,16 @@ function flushAutosaveNow() {
     };
     drafts.unshift(newDraft);
     activeDraftId = newDraft.id;
-    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+    saveDraftsArray(drafts);
     if (draftsPanel && draftsPanel.classList.contains('open')) renderDraftsList();
 }
 
-const SAVED_DRAFTS_KEY = 'draftroom_saved_drafts';
-const DRAFT_FOLDERS_KEY = 'draftroom_folders_v1';
-
-function getSavedDrafts() {
-    try { return JSON.parse(localStorage.getItem(SAVED_DRAFTS_KEY) || '[]'); } catch (_) { return []; }
-}
-
-function saveDraftsArray(drafts) {
-    localStorage.setItem(SAVED_DRAFTS_KEY, JSON.stringify(Array.isArray(drafts) ? drafts : []));
-}
-
-function createDraftFolder(name) {
-    const clean = (name || '').trim();
-    if (!clean) return null;
-    const folders = getDraftFolders();
-    const folder = { id: 'fld_' + Date.now().toString(36), name: clean, createdAt: Date.now() };
-    folders.push(folder);
-    saveDraftFolders(folders);
-    return folder;
-}
-
-function renameDraftFolder(folderId, name) {
-    const clean = (name || '').trim();
-    if (!clean) return;
-    saveDraftFolders(getDraftFolders().map(f => f.id === folderId ? { ...f, name: clean } : f));
-}
-
-function deleteDraftFolder(folderId) {
-    saveDraftFolders(getDraftFolders().filter(f => f.id !== folderId));
-    const drafts = typeof getSavedDrafts === 'function' ? getSavedDrafts() : [];
-    drafts.forEach(d => { if (d.folderId === folderId) d.folderId = null; });
-    if (typeof saveDraftsArray === 'function') saveDraftsArray(drafts);
-}
-
-function matchesDraftSearch(draft, query) {
-    if (!query) return true;
-    const q = query.toLowerCase();
-    const plain = (draft.html || draft.content || '').replace(/<[^>]+>/g, ' ').toLowerCase();
-    return (draft.title || '').toLowerCase().includes(q) || (draft.mode || '').toLowerCase().includes(q) || plain.includes(q);
-}
-
 function triggerAutosave() {
+    clearTimeout(autosaveTimeout);
+    autosaveTimeout = setTimeout(() => {
+        flushAutosaveNow();
+    }, 500);
+}
 
 function loadContent(mode) {
     if (mode === 'Random') mode = 'Blank';
@@ -310,70 +360,11 @@ function triggerNewDraftFlow() {
     }
 }
 
-function getSavedDrafts() {
-    try { return JSON.parse(localStorage.getItem('draftroom_saved_drafts') || '[]'); } catch (_) { return []; }
-}
-
-function saveDraftsArray(drafts) {
-    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts || []));
-}
-
 function promptSaveDraft() {
-    const plainText = getWorkspacePlainText();
-    if (!plainText) return;
-
-    const drafts = getSavedDrafts();
-    let defaultTitle = deriveFirstSentenceTitle() || `${currentMode} Draft`;
-    let existingFont = document.documentElement.style.getPropertyValue('--font-family') || getDefaultFontForMode(currentMode);
-
-    if (activeDraftId) {
-        const existing = drafts.find(d => d.id === activeDraftId);
-        if (existing) {
-            if (existing.title) defaultTitle = existing.title;
-            if (existing.fontFamily) existingFont = existing.fontFamily;
-        }
+    if (typeof openSaveDraftModal === 'function') {
+        openSaveDraftModal();
+        return;
     }
-
-    const title = prompt("Save Draft Title:", defaultTitle);
-    if (!title || !title.trim()) return;
-    const cleanTitle = title.trim();
-
-    const payload = buildCurrentContentPayload();
-    const timestamp = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-    if (activeDraftId) {
-        const idx = drafts.findIndex(d => d.id === activeDraftId);
-        if (idx !== -1) {
-            const existing = drafts.splice(idx, 1)[0];
-            existing.title = cleanTitle;
-            existing.customTitle = true;
-            existing.mode = currentMode;
-            existing.fontFamily = existingFont;
-            existing.content = payload;
-            existing.updatedAt = timestamp;
-            existing.intentionalWords = draftIntentionalWords;
-            drafts.unshift(existing);
-            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
-            renderDraftsList();
-            return;
-        }
-    }
-
-    const newDraft = {
-        id: 'draft_' + Date.now(),
-        title: cleanTitle,
-        customTitle: true,
-        mode: currentMode,
-        fontFamily: existingFont,
-        customFont: existingFont !== getDefaultFontForMode(currentMode),
-        content: payload,
-        updatedAt: timestamp,
-        intentionalWords: draftIntentionalWords
-    };
-    drafts.unshift(newDraft);
-    activeDraftId = newDraft.id;
-    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
-    renderDraftsList();
 }
 
 function updateExistingDraft(id) {
@@ -385,7 +376,7 @@ function updateExistingDraft(id) {
         drafts[idx].fontFamily = drafts[idx].fontFamily || document.documentElement.style.getPropertyValue('--font-family') || getDefaultFontForMode(currentMode);
         drafts[idx].updatedAt = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         drafts[idx].intentionalWords = draftIntentionalWords;
-        localStorage.setItem('draftroom_saved_drafts', JSON.stringify(drafts));
+        saveDraftsArray(drafts);
     }
 }
 
@@ -400,12 +391,13 @@ function loadSavedDraft(id) {
     }
 
     const normalizedMode = draft.mode === 'Random' ? 'Blank' : draft.mode;
+    const payload = draft.content || draft.html || '';
     switchMode(normalizedMode, true);
     applyFontValue(draft.fontFamily || getDefaultFontForMode(normalizedMode));
 
     if (normalizedMode === 'Book') {
         try {
-            const parsed = JSON.parse(draft.content);
+            const parsed = JSON.parse(payload);
             if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
                 bookChapters = parsed.chapters;
                 activeChapterId = parsed.activeChapterId || bookChapters[0].id;
@@ -418,7 +410,7 @@ function loadSavedDraft(id) {
             bookChapters = [{
                 id: 'chap_' + Date.now(),
                 title: 'Chapter 1',
-                content: draft.content || '',
+                content: payload,
                 notes: ''
             }];
             activeChapterId = bookChapters[0].id;
@@ -429,10 +421,10 @@ function loadSavedDraft(id) {
         loadActiveChapterNotes();
         runNativeSpellcheck(editor);
     } else if (normalizedMode === 'A/V') {
-        avRowsWrapper.innerHTML = draft.content;
+        avRowsWrapper.innerHTML = payload;
         avRowsWrapper.querySelectorAll('.av-cell').forEach(c => runNativeSpellcheck(c));
     } else {
-        editor.innerHTML = draft.content;
+        editor.innerHTML = payload;
         if (normalizedMode === 'Lyrics') updateLyricsTelemetry();
         runNativeSpellcheck(editor);
     }
@@ -441,33 +433,52 @@ function loadSavedDraft(id) {
     redoStack = [];
     pushHistorySnapshot(true);
     syncPaginationMetrics();
+
+    if (typeof draftSearchQuery === 'string' && draftSearchQuery && typeof toggleDraftSearch === 'function') {
+        toggleDraftSearch();
+    }
     toggleDraftsPanel();
 }
 
 function deleteSavedDraft(id, event) {
-    event.stopPropagation();
+    if (event) event.stopPropagation();
     const updated = getSavedDrafts().filter(d => d.id !== id);
-    localStorage.setItem('draftroom_saved_drafts', JSON.stringify(updated));
+    saveDraftsArray(updated);
     if (activeDraftId === id) activeDraftId = null;
+    if (typeof pendingDeleteDraftId !== 'undefined') pendingDeleteDraftId = null;
     renderDraftsList();
+    if (typeof activeDraftsTab !== 'undefined' && activeDraftsTab === 'folders' && typeof renderFoldersGrid === 'function') {
+        renderFoldersGrid();
+    }
 }
 
 function renderDraftsList() {
-    const drafts = getSavedDrafts();
+    if (!draftsListContainer) return;
+    const query = typeof draftSearchQuery === 'string' ? draftSearchQuery : '';
+    const drafts = getSavedDrafts().filter(d => matchesDraftSearch(d, query));
     draftsListContainer.innerHTML = '';
+
     if (drafts.length === 0) {
-        draftsListContainer.innerHTML = '<div style="color:#71717a; font-size:0.85rem; text-align:center; margin-top:20px;">No saved drafts yet. Press Ctrl+S to save.</div>';
+        const msg = query
+            ? 'No drafts match that search.'
+            : 'No saved drafts yet. Press Ctrl+S to save.';
+        draftsListContainer.innerHTML = `<div style="color:#71717a; font-size:0.85rem; text-align:center; margin-top:20px;">${msg}</div>`;
         return;
     }
+
     drafts.forEach(d => {
+        if (typeof buildDraftCardElement === 'function') {
+            draftsListContainer.appendChild(buildDraftCardElement(d));
+            return;
+        }
         const displayMode = d.mode === 'Random' ? 'Blank' : d.mode;
         const item = document.createElement('div');
         item.className = 'draft-item';
         item.onclick = () => loadSavedDraft(d.id);
         item.innerHTML = `
-            <div class="draft-item-title">${d.title}</div>
+            <div class="draft-item-title">${d.title || 'Untitled Draft'}</div>
             <div class="draft-item-meta">
-                <span>[${displayMode}] • ${d.updatedAt}</span>
+                <span>[${displayMode || 'Blank'}] • ${d.updatedAt || ''}</span>
                 <button class="draft-delete-btn" onclick="deleteSavedDraft('${d.id}', event)">Delete</button>
             </div>
         `;
@@ -542,9 +553,9 @@ function handleJSONBackupImport(event) {
 
             const existingDrafts = getSavedDrafts();
             let incomingDrafts = [];
-            if (incomingData['draftroom_saved_drafts']) {
+            if (incomingData[SAVED_DRAFTS_KEY]) {
                 try {
-                    incomingDrafts = JSON.parse(incomingData['draftroom_saved_drafts']);
+                    incomingDrafts = JSON.parse(incomingData[SAVED_DRAFTS_KEY]);
                 } catch (_) {
                     incomingDrafts = [];
                 }
@@ -556,10 +567,10 @@ function handleJSONBackupImport(event) {
                 incomingDrafts.forEach(d => { if (d && d.id) mergedMap.set(d.id, d); });
             }
             const mergedDrafts = Array.from(mergedMap.values());
-            localStorage.setItem('draftroom_saved_drafts', JSON.stringify(mergedDrafts));
+            saveDraftsArray(mergedDrafts);
 
             Object.keys(incomingData).forEach(key => {
-                if (key === 'draftroom_saved_drafts' || !key.startsWith('draftroom_')) return;
+                if (key === SAVED_DRAFTS_KEY || !key.startsWith('draftroom_')) return;
                 if (key.startsWith('draftroom_autosave_')) {
                     const currentVal = localStorage.getItem(key);
                     if (!currentVal || currentVal.trim() === '') {
@@ -572,6 +583,7 @@ function handleJSONBackupImport(event) {
 
             loadFontSetting();
             renderDraftsList();
+            if (typeof renderFoldersGrid === 'function') renderFoldersGrid();
 
             const activeText = currentMode === 'A/V' ? avRowsWrapper.innerText.trim() : editor.innerText.trim();
             if (!activeText) {
@@ -593,10 +605,100 @@ function handleJSONBackupImport(event) {
     reader.readAsText(file);
 }
 
-function htmlToPlainText(htmlStr) {
+function htmlToMarkdown(htmlStr) {
     const temp = document.createElement('div');
     temp.innerHTML = stripSpellcheckMarkup(htmlStr || '');
-    return temp.innerText.replace(/\u200B/g, '').trim();
+
+    function walk(node) {
+        if (node.nodeType === Node.TEXT_NODE) {
+            return node.nodeValue.replace(/\u200B/g, '');
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) return '';
+
+        const tag = node.tagName.toLowerCase();
+        const inner = Array.from(node.childNodes).map(walk).join('');
+
+        if (tag === 'br') return '\n';
+        if (tag === 'h1') return `# ${inner.trim()}\n\n`;
+        if (tag === 'h2') return `## ${inner.trim()}\n\n`;
+        if (tag === 'h3') return `### ${inner.trim()}\n\n`;
+        if (tag === 'strong' || tag === 'b') return `**${inner}**`;
+        if (tag === 'em' || tag === 'i') return `*${inner}*`;
+        if (tag === 'code') return `\`${inner}\``;
+        if (tag === 'a') return `[${inner}](${node.getAttribute('href') || ''})`;
+        if (tag === 'li') return `- ${inner.trim()}\n`;
+        if (tag === 'div' || tag === 'p') return `${inner}\n`;
+        return inner;
+    }
+
+    return walk(temp).replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function exportMarkdown() {
+    let mdContent = '';
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        mdContent = bookChapters.map(chap => `# ${chap.title}\n\n${htmlToMarkdown(chap.content || '')}`).join('\n\n---\n\n');
+    } else if (currentMode === 'A/V') {
+        const rows = avRowsWrapper.querySelectorAll('.av-row');
+        mdContent = Array.from(rows).map((row, idx) => {
+            const cells = row.querySelectorAll('.av-cell');
+            return `## Scene ${idx + 1}\n- **Visual:** ${cells[0].innerText.trim()}\n- **Audio:** ${cells[1].innerText.trim()}`;
+        }).join('\n\n');
+    } else {
+        mdContent = htmlToMarkdown(editor.innerHTML);
+    }
+
+    const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DraftRoom_${currentMode}_${Date.now()}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function exportHTML() {
+    let bodyHtml = '';
+    if (currentMode === 'Book') {
+        syncCurrentChapterToState();
+        bodyHtml = bookChapters.map(chap => `<section><h2>${chap.title}</h2>${stripSpellcheckMarkup(chap.content || '')}</section>`).join('<hr>');
+    } else if (currentMode === 'A/V') {
+        bodyHtml = avRowsWrapper.innerHTML;
+    } else {
+        bodyHtml = stripSpellcheckMarkup(editor.innerHTML);
+    }
+
+    const docHtml = `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><title>Draft Room Export</title><style>body{background:#121214;color:#e2e8f0;font-family:${document.documentElement.style.getPropertyValue('--font-family') || "'Inter', sans-serif"};max-width:850px;margin:40px auto;padding:24px;line-height:1.6;}section{margin-bottom:36px;}</style></head><body>${bodyHtml}</body></html>`;
+    const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DraftRoom_${currentMode}_${Date.now()}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+function exportDraftJSON() {
+    const drafts = getSavedDrafts();
+    const activeDraft = activeDraftId ? drafts.find(d => d.id === activeDraftId) : null;
+    const payload = {
+        app: 'DRAFT ROOM',
+        exportedAt: new Date().toISOString(),
+        id: activeDraftId,
+        title: activeDraft ? activeDraft.title : (deriveFirstSentenceTitle() || `${currentMode} Draft`),
+        folderId: activeDraft ? (activeDraft.folderId || null) : null,
+        mode: currentMode,
+        content: buildCurrentContentPayload()
+    };
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DraftRoom_Draft_${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
 }
 
 function exportTXT() {
