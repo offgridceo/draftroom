@@ -80,6 +80,18 @@ function deleteDraftFolder(folderId) {
     saveDraftsArray(drafts);
 }
 
+function renameSavedDraft(draftId, newTitle) {
+    const clean = (newTitle || '').trim();
+    if (!clean) return;
+    const drafts = getSavedDrafts();
+    const idx = drafts.findIndex(d => d.id === draftId);
+    if (idx === -1) return;
+    drafts[idx].title = clean;
+    drafts[idx].customTitle = true;
+    drafts[idx].updatedAt = new Date().toLocaleDateString() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    saveDraftsArray(drafts);
+}
+
 function getActiveDraftFont() {
     if (activeDraftId) {
         const draft = getSavedDrafts().find(d => d.id === activeDraftId);
@@ -262,12 +274,14 @@ function triggerAutosave() {
     }, 500);
 }
 
-function loadContent(mode) {
-    if (mode === 'Random') mode = 'Blank';
-    const saved = localStorage.getItem('draftroom_autosave_' + mode);
+// Restores blackout/autosave buffer into the editor only when explicitly requested
+function loadContent(mode, options = {}) {
+    const restoreToEditor = options.restoreToEditor !== false;
+    const normalized = mode === 'Random' ? 'Blank' : mode;
+    const saved = localStorage.getItem('draftroom_autosave_' + normalized);
 
-    if (mode === 'Book') {
-        if (saved) {
+    if (normalized === 'Book') {
+        if (restoreToEditor && saved) {
             try {
                 const parsed = JSON.parse(saved);
                 if (Array.isArray(parsed.chapters) && parsed.chapters.length > 0) {
@@ -282,15 +296,17 @@ function loadContent(mode) {
         bookChapters = [];
         activeChapterId = null;
         ensureBookChaptersInitialized();
-        editor.innerHTML = '';
+        if (restoreToEditor) editor.innerHTML = '';
         return;
     }
 
+    if (!restoreToEditor) return;
+
     if (saved !== null) {
-        if (mode === 'A/V') avRowsWrapper.innerHTML = saved;
+        if (normalized === 'A/V') avRowsWrapper.innerHTML = saved;
         else editor.innerHTML = saved;
     } else {
-        if (mode === 'A/V') {
+        if (normalized === 'A/V') {
             avRowsWrapper.innerHTML = `<div class="av-row"><div class="av-cell" contenteditable="true" spellcheck="false"></div><div class="av-cell" contenteditable="true" spellcheck="false"></div></div>`;
         } else {
             editor.innerHTML = '';
@@ -356,14 +372,13 @@ function triggerNewDraftFlow() {
     if (typeof toggleNewDraftPopover === 'function') {
         toggleNewDraftPopover();
     } else {
-        createNewDraftWithMode('Lyrics');
+        createNewDraftWithMode('Blank');
     }
 }
 
 function promptSaveDraft() {
     if (typeof openSaveDraftModal === 'function') {
         openSaveDraftModal();
-        return;
     }
 }
 
