@@ -1457,8 +1457,8 @@
         currentMode = 'Blank';
         activeDraftId = null;
         editor.className = 'editor-paper mode-blank';
-        editor.innerHTML = '';
         loadFontSetting('Blank');
+        if (typeof loadContent === 'function') loadContent('Blank');
         setupEditorListeners();
         setupRichContextMenu();
         setupSpellcheckMenu();
@@ -2600,6 +2600,200 @@
             a.href = url; a.download = name; a.click();
             URL.revokeObjectURL(url);
         }
+
+        // Intercept Ctrl+S at capture phase so Windows/browser Save As never opens
+        window.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                openSaveDraftModal();
+            }
+        }, true);
+
+        let editingDraftFolderId = null;
+
+        function populateSaveModalFolders(selectedFolderId = null) {
+            const sel = document.getElementById('saveDraftFolderSelect');
+            if (!sel) return;
+            const folders = typeof getDraftFolders === 'function' ? getDraftFolders() : [];
+            sel.innerHTML = `<option value="">No folder (Unsorted)</option>` +
+                folders.map(f => `<option value="${f.id}">${f.name}</option>`).join('');
+            sel.value = selectedFolderId || '';
+        }
+
+        function openSaveDraftModal() {
+            if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
+            const drafts = typeof getSavedDrafts === 'function' ? getSavedDrafts() : [];
+            const existing = drafts.find(d => d.id === activeDraftId);
+            const modal = document.getElementById('saveDraftModal');
+            const titleInp = document.getElementById('saveDraftTitleInput');
+            const inlineRow = document.getElementById('inlineNewFolderRow');
+            if (!modal || !titleInp) return;
+
+            editingDraftFolderId = existing ? (existing.folderId || null) : null;
+            titleInp.value = existing ? (existing.title || '') : '';
+            populateSaveModalFolders(editingDraftFolderId);
+            if (inlineRow) inlineRow.style.display = 'none';
+            modal.style.display = 'flex';
+            setTimeout(() => { titleInp.focus(); titleInp.select(); }, 20);
+        }
+
+        function closeSaveDraftModal() {
+            const modal = document.getElementById('saveDraftModal');
+            if (modal) modal.style.display = 'none';
+        }
+
+        function handleSaveModalKeydown(e) {
+            if (e.key === 'Escape') { e.preventDefault(); closeSaveDraftModal(); }
+            if (e.key === 'Enter' && e.target.id !== 'inlineNewFolderInput') {
+                e.preventDefault();
+                confirmSaveDraftModal();
+            }
+        }
+
+        function toggleInlineNewFolderInModal() {
+            const row = document.getElementById('inlineNewFolderRow');
+            const inp = document.getElementById('inlineNewFolderInput');
+            if (!row) return;
+            const show = row.style.display === 'none' || !row.style.display;
+            row.style.display = show ? 'flex' : 'none';
+            if (show && inp) { inp.value = ''; inp.focus(); }
+        }
+
+        function createFolderFromSaveModal() {
+            const inp = document.getElementById('inlineNewFolderInput');
+            if (!inp || typeof createDraftFolder !== 'function') return;
+            const created = createDraftFolder(inp.value);
+            if (!created) return;
+            populateSaveModalFolders(created.id);
+            document.getElementById('inlineNewFolderRow').style.display = 'none';
+            if (activeDraftsTab === 'folders') renderFoldersGrid();
+        }
+
+        function confirmSaveDraftModal() {
+            const titleInp = document.getElementById('saveDraftTitleInput');
+            const folderSel = document.getElementById('saveDraftFolderSelect');
+            const title = (titleInp && titleInp.value.trim()) || 'Untitled Draft';
+            const folderId = (folderSel && folderSel.value) || null;
+
+            const drafts = typeof getSavedDrafts === 'function' ? getSavedDrafts() : [];
+            const html = currentMode === 'A/V'
+                ? stripSpellcheckMarkup(avRowsWrapper.innerHTML)
+                : stripSpellcheckMarkup(editor.innerHTML);
+            const now = Date.now();
+            const idx = drafts.findIndex(d => d.id === activeDraftId);
+
+            const record = {
+                id: idx >= 0 ? drafts[idx].id : ('dr_' + now.toString(36)),
+                title,
+                mode: currentMode,
+                html,
+                folderId,
+                updatedAt: now
+            };
+
+            if (idx >= 0) drafts.splice(idx, 1);
+            drafts.unshift(record);
+            activeDraftId = record.id;
+            if (typeof saveDraftsArray === 'function') saveDraftsArray(drafts);
+            if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
+
+            closeSaveDraftModal();
+            if (activeDraftsTab === 'folders') renderFoldersGrid();
+            else renderDraftsList();
+        }
+
+        function promptNewFolderName() {
+            const name = window.prompt('New folder name:');
+            if (!name || typeof createDraftFolder !== 'function') return;
+            createDraftFolder(name);
+            renderFoldersGrid();
+        }
+
+        function renameFolderFlow(folderId) {
+            closeHeaderPopovers();
+            const folders = typeof getDraftFolders === 'function' ? getDraftFolders() : [];
+            const cur = folders.find(f => f.id === folderId);
+            const next = window.prompt('Rename folder:', cur ? cur.name : '');
+            if (!next || typeof renameDraftFolder !== 'function') return;
+            renameDraftFolder(folderId, next);
+            renderFoldersGrid();
+        }
+
+        function deleteFolderFlow(folderId) {
+            closeHeaderPopovers();
+            if (typeof deleteDraftFolder === 'function') deleteDraftFolder(folderId);
+            if (activeFolderFilterId === folderId) activeFolderFilterId = null;
+            renderFoldersGrid();
+        }
+
+        function moveDraftToFolderFlow(draftId, folderId) {
+            closeHeaderPopovers();
+            const drafts = typeof getSavedDrafts === 'function' ? getSavedDrafts() : [];
+            const target = drafts.find(d => d.id === draftId);
+            if (!target) return;
+            target.folderId = folderId || null;
+            if (typeof saveDraftsArray === 'function') saveDraftsArray(drafts);
+            if (activeDraftsTab === 'folders') renderFoldersGrid();
+            else renderDraftsList();
+        }
+
+        function buildDraftCardElement(draft) {
+            const card = document.createElement('div');
+            card.className = 'draft-item';
+            card.oncontextmenu = (e) => openDraftContextMenu(e, draft.id);
+
+            const dateStr = draft.updatedAt ? new Date(draft.updatedAt).toLocaleString() : '';
+            const isConfirming = pendingDeleteDraftId === draft.id;
+
+            card.innerHTML = `
+                <div class="draft-item-title">${draft.title || 'Untitled Draft'}</div>
+                <div class="draft-item-meta">
+                    <span>[${draft.mode || 'Blank'}] • ${dateStr}</span>
+                    <div class="draft-card-actions" onclick="event.stopPropagation();">
+                        <button type="button" class="draft-icon-btn" title="Move to folder" onclick="openDraftContextMenu(event, '${draft.id}')">→</button>
+                        <button type="button" class="draft-icon-btn" title="Delete draft" onclick="toggleDeleteConfirm('${draft.id}')">🗑</button>
+                        ${isConfirming ? `
+                            <div class="draft-confirm-pop">
+                                <span>Confirm permanent deletion</span>
+                                <button type="button" class="draft-confirm-del" onclick="executeDeleteDraft('${draft.id}')">Delete</button>
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+
+            card.onclick = () => {
+                pendingDeleteDraftId = null;
+                activeDraftId = draft.id;
+                currentMode = draft.mode || 'Blank';
+                editor.className = `editor-paper mode-${currentMode.toLowerCase()}`;
+                editor.innerHTML = draft.html || '';
+                updateHeaderModeIndicator();
+                syncBookModeUI();
+                syncPaginationMetrics();
+                if (draftSearchQuery) toggleDraftSearch();
+                if (typeof flushAutosaveNow === 'function') flushAutosaveNow();
+            };
+
+            return card;
+        }
+
+        function toggleDeleteConfirm(draftId) {
+            pendingDeleteDraftId = pendingDeleteDraftId === draftId ? null : draftId;
+            if (activeDraftsTab === 'folders') renderFoldersGrid();
+            else renderDraftsList();
+        }
+
+        function executeDeleteDraft(draftId) {
+            pendingDeleteDraftId = null;
+            const drafts = (typeof getSavedDrafts === 'function' ? getSavedDrafts() : []).filter(d => d.id !== draftId);
+            if (typeof saveDraftsArray === 'function') saveDraftsArray(drafts);
+            if (activeDraftsTab === 'folders') renderFoldersGrid();
+            else renderDraftsList();
+        }
+
+        window.promptSaveDraft = openSaveDraftModal;
     </script>
 </body>
 </html>
