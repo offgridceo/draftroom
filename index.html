@@ -550,6 +550,98 @@
             border-color: var(--accent-color);
         }
 
+        /* Blank Mode Anchors & Collapsible Bookmarks */
+        #editorContainer { scroll-behavior: smooth; }
+        .blank-anchors-list {
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+            flex: 1;
+            overflow-y: auto;
+        }
+        .anchor-group { display: flex; flex-direction: column; gap: 4px; }
+        .anchor-node {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 9px 10px;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-color);
+            cursor: pointer;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+        .anchor-node:hover { border-color: #3f3f4a; }
+        .anchor-node.active {
+            border-color: var(--accent-color);
+            box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.45), 0 0 16px rgba(59, 130, 246, 0.22);
+        }
+        .anchor-node-main {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            flex: 1;
+            color: #e2e8f0;
+        }
+        .anchor-node-title {
+            white-space: nowrap;
+            overflow: hidden;
+            font-size: 0.86rem;
+            font-weight: 600;
+            color: #f4f4f5;
+            -webkit-mask-image: linear-gradient(to right, #000 78%, transparent 100%);
+            mask-image: linear-gradient(to right, #000 78%, transparent 100%);
+        }
+        .anchor-actions { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+        .anchor-toggle-btn,
+        .anchor-rename-btn {
+            background: transparent;
+            border: none;
+            color: #a1a1aa;
+            cursor: pointer;
+            padding: 3px;
+            display: flex;
+            align-items: center;
+            border-radius: 4px;
+        }
+        .anchor-toggle-btn:hover,
+        .anchor-rename-btn:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.08);
+        }
+        .anchor-chevron { transition: transform 160ms ease; }
+        .anchor-node.collapsed .anchor-chevron { transform: rotate(-90deg); }
+        .anchor-bookmarks {
+            margin-left: 14px;
+            padding-left: 10px;
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .anchor-bookmarks.collapsed { display: none; }
+        .bookmark-node {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 0.8rem;
+            color: #cbd5e1;
+            cursor: pointer;
+            padding: 5px 8px;
+            border-radius: 6px;
+            white-space: nowrap;
+            overflow: hidden;
+        }
+        .bookmark-node:hover { background: var(--bg-color); color: #ffffff; }
+        .bookmark-node span {
+            overflow: hidden;
+            -webkit-mask-image: linear-gradient(to right, #000 82%, transparent 100%);
+            mask-image: linear-gradient(to right, #000 82%, transparent 100%);
+        }
+        }
+
         /* BOTTOM-RIGHT PAGE & LIVE WORD COUNT PILL */
         .page-indicator-pill {
             position: fixed;
@@ -1068,6 +1160,9 @@
                         <div class="book-notes-chapter-tag" id="bookNotesChapterTag">Chapter 1</div>
                         <textarea class="book-notes-textarea" id="bookNotesTextarea" placeholder="Chapter notes, outline beats, timeline details..." oninput="handleBookNotesInput()"></textarea>
                     </div>
+
+                    <!-- Blank Mode Anchors View -->
+                    <div class="blank-anchors-list" id="blankAnchorsList"></div>
                 </div>
             </div>
 
@@ -1086,9 +1181,15 @@
                         <line x1="16" y1="17" x2="8" y2="17"/>
                     </svg>
                 </button>
+                <button class="book-rail-btn" id="blankAnchorsRailBtn" onclick="toggleBookDrawer('anchors')" title="Anchors" style="display:none;">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="5" r="2.5"/>
+                        <line x1="12" y1="7.5" x2="12" y2="21"/>
+                        <path d="M5 12H2a10 10 0 0 0 20 0h-3"/>
+                        <line x1="8" y1="12" x2="16" y2="12"/>
+                    </svg>
+                </button>
             </div>
-        </aside>
-    </div>
 
     <div class="new-draft-popover" id="newDraftPopover">
         <button class="new-draft-mode-btn" onclick="createNewDraftWithMode('Lyrics')">
@@ -1283,6 +1384,8 @@
         const bookNotesTextarea = document.getElementById('bookNotesTextarea');
         const bookChaptersRailBtn = document.getElementById('bookChaptersRailBtn');
         const bookNotesRailBtn = document.getElementById('bookNotesRailBtn');
+        const blankAnchorsRailBtn = document.getElementById('blankAnchorsRailBtn');
+        const blankAnchorsList = document.getElementById('blankAnchorsList');
 
         // Rich-Text Context Menu Elements
         const richContextBar = document.getElementById('richContextBar');
@@ -1476,11 +1579,118 @@
         /* =====================================================================
            MUTUAL-EXCLUSION SIDEBARS & BOOK DRAWER CONTROLLERS
            ===================================================================== */
+        const anchorCustomTitles = {};
+        const anchorCollapsedState = {};
+        let activeAnchorIndex = 0;
+
+        function smoothScrollToAnchorTarget(el) {
+            if (!el || !editorContainer) return;
+            const targetTop = el.getBoundingClientRect().top - editorContainer.getBoundingClientRect().top + editorContainer.scrollTop - 28;
+            editorContainer.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+        }
+
+        function renderBlankAnchorsOutline() {
+            if (!blankAnchorsList || !editor) return;
+            const nodes = Array.from(editor.querySelectorAll('[data-dr-style="title"], [data-dr-style="h1"], [data-dr-style="h2"], [data-dr-style="h3"]'));
+            const tree = [];
+            let currentAnchor = null;
+
+            nodes.forEach((el, idx) => {
+                const styleType = el.getAttribute('data-dr-style');
+                const rawText = (el.innerText || '').replace(/\u200B/g, '').trim() || 'Untitled';
+                if (styleType === 'title') {
+                    const key = el.dataset.anchorKey || `anc_${idx}`;
+                    el.dataset.anchorKey = key;
+                    currentAnchor = { el, key, title: anchorCustomTitles[key] || rawText, bookmarks: [] };
+                    tree.push(currentAnchor);
+                } else {
+                    const bm = { el, title: rawText };
+                    if (currentAnchor) currentAnchor.bookmarks.push(bm);
+                }
+            });
+
+            blankAnchorsList.innerHTML = '';
+            if (!tree.length) {
+                blankAnchorsList.innerHTML = '<div style="color:#71717a;font-size:0.8rem;line-height:1.45;">Highlight text, right-click, and pick <strong>Title</strong> to create an anchor. Headings underneath become collapsible bookmarks.</div>';
+                return;
+            }
+
+            tree.forEach((group, gIdx) => {
+                const isCollapsed = Boolean(anchorCollapsedState[group.key]);
+                const wrap = document.createElement('div');
+                wrap.className = 'anchor-group';
+
+                const row = document.createElement('div');
+                row.className = `anchor-node${gIdx === activeAnchorIndex ? ' active' : ''}${isCollapsed ? ' collapsed' : ''}`;
+                row.onclick = () => {
+                    activeAnchorIndex = gIdx;
+                    smoothScrollToAnchorTarget(group.el);
+                    renderBlankAnchorsOutline();
+                };
+                row.innerHTML = `
+                    <div class="anchor-node-main">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;">
+                            <circle cx="12" cy="5" r="2.5"/><line x1="12" y1="7.5" x2="12" y2="21"/>
+                            <path d="M5 12H2a10 10 0 0 0 20 0h-3"/><line x1="8" y1="12" x2="16" y2="12"/>
+                        </svg>
+                        <span class="anchor-node-title">${group.title}</span>
+                    </div>
+                    <div class="anchor-actions">
+                        <button type="button" class="anchor-rename-btn" title="Rename anchor">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                        </button>
+                        ${group.bookmarks.length ? `
+                            <button type="button" class="anchor-toggle-btn" title="${isCollapsed ? 'Show bookmarks' : 'Collapse bookmarks'}">
+                                <svg class="anchor-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                            </button>
+                        ` : ''}
+                    </div>
+                `;
+                row.querySelector('.anchor-rename-btn').onclick = (e) => {
+                    e.stopPropagation();
+                    const next = window.prompt('Rename anchor:', group.title);
+                    if (next && next.trim()) {
+                        anchorCustomTitles[group.key] = next.trim();
+                        renderBlankAnchorsOutline();
+                    }
+                };
+                const toggleBtn = row.querySelector('.anchor-toggle-btn');
+                if (toggleBtn) {
+                    toggleBtn.onclick = (e) => {
+                        e.stopPropagation();
+                        anchorCollapsedState[group.key] = !isCollapsed;
+                        renderBlankAnchorsOutline();
+                    };
+                }
+                wrap.appendChild(row);
+
+                if (group.bookmarks.length) {
+                    const bmBox = document.createElement('div');
+                    bmBox.className = `anchor-bookmarks${isCollapsed ? ' collapsed' : ''}`;
+                    group.bookmarks.forEach(bm => {
+                        const item = document.createElement('div');
+                        item.className = 'bookmark-node';
+                        item.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9"/></svg><span>${bm.title}</span>`;
+                        item.onclick = () => {
+                            activeAnchorIndex = gIdx;
+                            smoothScrollToAnchorTarget(bm.el);
+                            renderBlankAnchorsOutline();
+                        };
+                        bmBox.appendChild(item);
+                    });
+                    wrap.appendChild(bmBox);
+                }
+
+                blankAnchorsList.appendChild(wrap);
+            });
+        }
+
         function closeBookDrawer() {
             activeBookDrawerTab = null;
             bookDrawer.classList.remove('open');
             bookChaptersRailBtn.classList.remove('active');
             bookNotesRailBtn.classList.remove('active');
+            if (blankAnchorsRailBtn) blankAnchorsRailBtn.classList.remove('active');
             document.body.classList.remove('book-drawer-open');
             setTimeout(() => syncPaginationMetrics(), 310);
         }
@@ -1495,7 +1705,8 @@
         }
 
         function toggleBookDrawer(tabName) {
-            if (currentMode !== 'Book') return;
+            if (currentMode !== 'Book' && tabName !== 'anchors') return;
+            if (currentMode !== 'Blank' && tabName === 'anchors') return;
 
             if (activeBookDrawerTab === tabName) {
                 closeBookDrawer();
@@ -1512,19 +1723,29 @@
 
             bookChaptersRailBtn.classList.toggle('active', tabName === 'chapters');
             bookNotesRailBtn.classList.toggle('active', tabName === 'notes');
+            if (blankAnchorsRailBtn) blankAnchorsRailBtn.classList.toggle('active', tabName === 'anchors');
 
             if (tabName === 'chapters') {
                 bookDrawerTitle.textContent = 'CHAPTERS';
                 bookAddChapterBtn.style.display = 'flex';
                 bookChaptersList.style.display = 'flex';
                 bookNotesView.style.display = 'none';
+                if (blankAnchorsList) blankAnchorsList.style.display = 'none';
                 renderBookChaptersList();
-            } else {
+            } else if (tabName === 'notes') {
                 bookDrawerTitle.textContent = 'CHAPTER NOTES';
                 bookAddChapterBtn.style.display = 'none';
                 bookChaptersList.style.display = 'none';
                 bookNotesView.style.display = 'flex';
+                if (blankAnchorsList) blankAnchorsList.style.display = 'none';
                 loadActiveChapterNotes();
+            } else {
+                bookDrawerTitle.textContent = 'ANCHORS';
+                bookAddChapterBtn.style.display = 'none';
+                bookChaptersList.style.display = 'none';
+                bookNotesView.style.display = 'none';
+                if (blankAnchorsList) blankAnchorsList.style.display = 'flex';
+                renderBlankAnchorsOutline();
             }
 
             setTimeout(() => syncPaginationMetrics(), 310);
@@ -1534,11 +1755,23 @@
             if (currentMode === 'Book') {
                 bookRightDock.classList.add('visible');
                 document.body.classList.add('book-rail-visible');
+                bookChaptersRailBtn.style.display = 'flex';
+                bookNotesRailBtn.style.display = 'flex';
+                if (blankAnchorsRailBtn) blankAnchorsRailBtn.style.display = 'none';
+                if (activeBookDrawerTab === 'anchors') closeBookDrawer();
                 ensureBookChaptersInitialized();
                 renderBookChaptersList();
                 if (activeBookDrawerTab === 'notes') {
                     loadActiveChapterNotes();
                 }
+            } else if (currentMode === 'Blank') {
+                bookRightDock.classList.add('visible');
+                document.body.classList.add('book-rail-visible');
+                bookChaptersRailBtn.style.display = 'none';
+                bookNotesRailBtn.style.display = 'none';
+                if (blankAnchorsRailBtn) blankAnchorsRailBtn.style.display = 'flex';
+                if (activeBookDrawerTab !== 'anchors') closeBookDrawer();
+                else renderBlankAnchorsOutline();
             } else {
                 closeBookDrawer();
                 bookRightDock.classList.remove('visible');
@@ -1817,6 +2050,9 @@
                     processSyntaxHighlighting();
                 }
                 scheduleSpellcheck(editor);
+                if (currentMode === 'Blank' && activeBookDrawerTab === 'anchors') {
+                    renderBlankAnchorsOutline();
+                }
                 syncPaginationMetrics();
                 maintainCursorBreathingRoom();
             });
@@ -2153,10 +2389,14 @@
             sel.removeAllRanges();
             sel.addRange(afterRange);
 
+            
             cleanupEmptyFormatSpans(rootContainer);
             savedSelectionRange = null;
             closeRichContextUI();
             if (currentMode === 'Lyrics') updateLyricsTelemetry();
+            if (currentMode === 'Blank' && activeBookDrawerTab === 'anchors') {
+                renderBlankAnchorsOutline();
+            }
             syncPaginationMetrics();
             pushHistorySnapshot(true);
             triggerAutosave();
