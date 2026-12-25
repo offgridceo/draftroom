@@ -653,6 +653,34 @@
             padding-left: 0;
             border-left: none;
         }
+
+        /* Transient Jump-Target Halo Pulse (matches active Anchor blue) */
+        @keyframes drAnchorHaloPulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(59, 130, 246, 0), 0 0 0 0 rgba(59, 130, 246, 0);
+                background-color: transparent;
+            }
+            18% {
+                box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.9), 0 0 18px 2px rgba(59, 130, 246, 0.32);
+                background-color: rgba(59, 130, 246, 0.14);
+            }
+            65% {
+                box-shadow: 0 0 0 1.5px rgba(59, 130, 246, 0.7), 0 0 14px 1px rgba(59, 130, 246, 0.22);
+                background-color: rgba(59, 130, 246, 0.1);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(59, 130, 246, 0), 0 0 0 0 rgba(59, 130, 246, 0);
+                background-color: transparent;
+            }
+        }
+        .dr-anchor-halo {
+            border-radius: 6px;
+            padding: 2px 7px;
+            margin: 0 -7px;
+            box-decoration-break: clone;
+            -webkit-box-decoration-break: clone;
+            animation: drAnchorHaloPulse 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
         
 
         /* BOTTOM-RIGHT PAGE & LIVE WORD COUNT PILL */
@@ -1069,6 +1097,7 @@
             .editor-paper { box-shadow: none !important; border: none !important; background: white !important; background-image: none !important; padding: 0 !important; max-width: 100% !important; min-height: auto !important; }
             .editor-paper > div, .editor-paper > p, .editor-paper > pre, .editor-paper > blockquote { margin-top: 0 !important; }
             .spell-error { text-decoration: none !important; background: transparent !important; }
+            .dr-anchor-halo { animation: none !important; box-shadow: none !important; background: transparent !important; padding: 0 !important; margin: 0 !important; }
             .editor-paper.mode-lyrics > div[data-bar-num]::before,
             .editor-paper.mode-lyrics > div[data-bar-meta]::after { display: none !important; }
             .editor-paper.mode-screenplay { color: #111111 !important; background: #ffffff !important; padding: 0 !important; }
@@ -1601,10 +1630,34 @@
         const anchorCollapsedState = {};
         let activeAnchorIndex = 0;
 
+        let anchorHaloTimer = null;
+
+        function clearAnchorHalo() {
+            if (anchorHaloTimer) {
+                clearTimeout(anchorHaloTimer);
+                anchorHaloTimer = null;
+            }
+            if (!editor) return;
+            editor.querySelectorAll('.dr-anchor-halo').forEach(el => el.classList.remove('dr-anchor-halo'));
+        }
+
+        function flashAnchorHalo(el) {
+            if (!el) return;
+            clearAnchorHalo();
+            // Force reflow so re-clicking the same bookmark restarts the pulse cleanly
+            void el.offsetWidth;
+            el.classList.add('dr-anchor-halo');
+            anchorHaloTimer = setTimeout(() => {
+                el.classList.remove('dr-anchor-halo');
+                anchorHaloTimer = null;
+            }, 2150);
+        }
+
         function smoothScrollToAnchorTarget(el) {
             if (!el || !editorContainer) return;
             const targetTop = el.getBoundingClientRect().top - editorContainer.getBoundingClientRect().top + editorContainer.scrollTop - 28;
             editorContainer.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
+            flashAnchorHalo(el);
         }
 
         function applyAnchorOverflowFades() {
