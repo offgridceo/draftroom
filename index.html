@@ -591,6 +591,8 @@
             font-size: 0.86rem;
             font-weight: 600;
             color: #f4f4f5;
+        }
+        .anchor-node-title.is-overflowing {
             -webkit-mask-image: linear-gradient(to right, #000 78%, transparent 100%);
             mask-image: linear-gradient(to right, #000 78%, transparent 100%);
         }
@@ -634,11 +636,17 @@
             white-space: nowrap;
             overflow: hidden;
         }
-        .bookmark-node:hover { background: var(--bg-color); color: #ffffff; }
         .bookmark-node span {
             overflow: hidden;
+        }
+        .bookmark-node span.is-overflowing {
             -webkit-mask-image: linear-gradient(to right, #000 82%, transparent 100%);
             mask-image: linear-gradient(to right, #000 82%, transparent 100%);
+        }
+        .anchor-bookmarks.orphan-bookmarks {
+            margin-left: 0;
+            padding-left: 0;
+            border-left: none;
         }
         
 
@@ -1531,6 +1539,9 @@
             } catch (e) {
                 console.error('History restore error:', e);
             } finally {
+                if (currentMode === 'Blank' && activeBookDrawerTab === 'anchors') {
+                    renderBlankAnchorsOutline();
+                }
                 syncPaginationMetrics();
                 restoreScroll();
                 requestAnimationFrame(() => {
@@ -1591,9 +1602,17 @@
             editorContainer.scrollTo({ top: Math.max(0, targetTop), behavior: 'smooth' });
         }
 
+        function applyAnchorOverflowFades() {
+            if (!blankAnchorsList) return;
+            blankAnchorsList.querySelectorAll('.anchor-node-title, .bookmark-node span').forEach(el => {
+                el.classList.toggle('is-overflowing', el.scrollWidth > el.clientWidth + 1);
+            });
+        }
+
         function renderBlankAnchorsOutline() {
             if (!blankAnchorsList || !editor) return;
             const nodes = Array.from(editor.querySelectorAll('[data-dr-style="title"], [data-dr-style="h1"], [data-dr-style="h2"], [data-dr-style="h3"]'));
+            const orphanBookmarks = [];
             const tree = [];
             let currentAnchor = null;
 
@@ -1608,13 +1627,27 @@
                 } else {
                     const bm = { el, title: rawText };
                     if (currentAnchor) currentAnchor.bookmarks.push(bm);
+                    else orphanBookmarks.push(bm);
                 }
             });
 
             blankAnchorsList.innerHTML = '';
-            if (!tree.length) {
+            if (!tree.length && !orphanBookmarks.length) {
                 blankAnchorsList.innerHTML = '<div style="color:#71717a;font-size:0.8rem;line-height:1.45;">Highlight text, right-click, and pick <strong>Title</strong> to create an anchor. Headings underneath become collapsible bookmarks.</div>';
                 return;
+            }
+
+            if (orphanBookmarks.length) {
+                const orphanBox = document.createElement('div');
+                orphanBox.className = 'anchor-bookmarks orphan-bookmarks';
+                orphanBookmarks.forEach(bm => {
+                    const item = document.createElement('div');
+                    item.className = 'bookmark-node';
+                    item.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9"/></svg><span>${bm.title}</span>`;
+                    item.onclick = () => smoothScrollToAnchorTarget(bm.el);
+                    orphanBox.appendChild(item);
+                });
+                blankAnchorsList.appendChild(orphanBox);
             }
 
             tree.forEach((group, gIdx) => {
@@ -1685,6 +1718,8 @@
 
                 blankAnchorsList.appendChild(wrap);
             });
+
+            requestAnimationFrame(applyAnchorOverflowFades);
         }
 
         function closeBookDrawer() {
@@ -2233,6 +2268,15 @@
 
             const currentState = getSelectionComputedState(savedSelectionRange);
 
+            if (type === 'textStyle' && value !== 'normal') {
+                let startEl = savedSelectionRange.commonAncestorContainer;
+                if (startEl.nodeType === Node.TEXT_NODE) startEl = startEl.parentElement;
+                const existingStyleEl = startEl && startEl.closest ? startEl.closest('[data-dr-style]') : null;
+                if (existingStyleEl && existingStyleEl.getAttribute('data-dr-style') === value) {
+                    value = 'normal';
+                }
+            }
+
             if (type === 'textStyle' && value === 'normal') {
                 unwrapOuterStyleShell(savedSelectionRange, rootContainer);
                 const extracted = savedSelectionRange.extractContents();
@@ -2254,6 +2298,9 @@
                 savedSelectionRange = null;
                 closeRichContextUI();
                 if (currentMode === 'Lyrics') updateLyricsTelemetry();
+                if (currentMode === 'Blank' && activeBookDrawerTab === 'anchors') {
+                    renderBlankAnchorsOutline();
+                }
                 syncPaginationMetrics();
                 pushHistorySnapshot(true);
                 triggerAutosave();
