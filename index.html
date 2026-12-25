@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>DRAFT ROOM</title>
     <link rel="icon" type="image/png" href="icon-512.png">
     <link rel="manifest" href="manifest.json">
@@ -1105,6 +1105,188 @@
             .av-cell { border-right: 1px solid #000000 !important; color: black !important; }
             .av-header-row { background: #eeeeee !important; }
             .av-header-cell { color: black !important; }
+        }
+
+        /* =====================================================================
+           MOBILE RESPONSIVE LAYOUT (strictly <= 768px — zero desktop impact)
+           ===================================================================== */
+        @media (max-width: 768px) {
+            body {
+                height: 100dvh;
+            }
+            header {
+                padding: 8px 10px;
+                gap: 6px;
+                flex-wrap: nowrap;
+            }
+            header > div:first-child {
+                gap: 6px !important;
+                min-width: 0;
+            }
+            /* Hide DRAFT ROOM text wordmark on phones, keep the red square */
+            .brand {
+                font-size: 0;
+                gap: 0;
+                margin-left: 2px !important;
+                flex-shrink: 0;
+            }
+            .brand::before {
+                width: 14px;
+                height: 14px;
+            }
+            .mode-status-indicator {
+                font-size: 0.65rem;
+                letter-spacing: 0.8px;
+                padding: 5px 8px;
+                white-space: nowrap;
+                flex-shrink: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .actions {
+                gap: 6px;
+                flex-shrink: 0;
+            }
+            .control-btn {
+                padding: 6px 9px;
+                font-size: 0.78rem;
+                white-space: nowrap;
+            }
+
+            /* Full-bleed mobile drawers so tabs never clip */
+            .drafts-panel {
+                width: 100%;
+                max-width: 100vw;
+                border-right: none;
+                padding: 16px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+            }
+            .drafts-tabs-bar {
+                gap: 6px;
+            }
+            .draft-tab {
+                padding: 9px 8px;
+                font-size: 0.76rem;
+                white-space: nowrap;
+            }
+            .settings-sidebar {
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 100%;
+                height: 100%;
+                z-index: 45;
+                border-right: none;
+                transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+                transform: translateX(0);
+            }
+            .settings-sidebar.collapsed {
+                margin-left: 0;
+                transform: translateX(-100%);
+                pointer-events: none;
+            }
+
+            /* Anchored bottom-sheet mode picker (+ New Draft) */
+            .new-draft-popover.open {
+                left: 12px !important;
+                right: 12px !important;
+                top: auto !important;
+                bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+                width: auto !important;
+                min-width: 0 !important;
+                padding: 10px;
+                border-radius: 14px;
+            }
+            .new-draft-mode-btn {
+                padding: 12px 14px;
+            }
+
+            /* Editor paper & right-side rail/drawer */
+            .editor-container {
+                padding: 14px 10px 140px 10px;
+            }
+            .editor-paper {
+                padding: 28px 20px 60px 20px;
+                min-height: calc(100dvh - 120px);
+            }
+            .editor-paper.mode-lyrics {
+                padding-left: 48px;
+            }
+            .editor-paper.mode-lyrics > div[data-bar-num]::before {
+                left: -38px;
+                width: 28px;
+                font-size: 0.7em;
+            }
+            .book-right-dock {
+                position: relative;
+            }
+            .book-drawer.open {
+                position: fixed;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                width: calc(100vw - 44px);
+                max-width: 340px;
+                z-index: 60;
+                box-shadow: -12px 0 32px rgba(0, 0, 0, 0.65);
+            }
+            .book-drawer-inner {
+                width: 100%;
+            }
+            .book-icon-rail {
+                width: 44px;
+                padding-top: 12px;
+                gap: 8px;
+            }
+            .book-rail-btn {
+                width: 34px;
+                height: 34px;
+            }
+
+            /* Docked status bar cleanly above phone navigation/gesture bar */
+            .page-indicator-pill,
+            body.book-rail-visible .page-indicator-pill,
+            body.book-drawer-open .page-indicator-pill {
+                left: 12px;
+                right: 12px;
+                bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+                text-align: center;
+                font-size: 0.7rem;
+                padding: 6px 10px;
+            }
+
+            /* Selection-only docked mobile formatting bar */
+            .rich-context-bar {
+                left: 8px !important;
+                right: 8px !important;
+                top: auto !important;
+                bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                justify-content: flex-start;
+                padding: 6px 8px;
+                border-radius: 12px;
+                gap: 4px;
+            }
+            .rich-context-bar .rt-btn {
+                flex-shrink: 0;
+                height: 34px;
+                min-width: 34px;
+            }
+            .rt-style-popover,
+            .rt-palette-popover,
+            .rt-menu-popover {
+                left: 12px !important;
+                right: 12px !important;
+                top: auto !important;
+                bottom: calc(64px + env(safe-area-inset-bottom, 0px)) !important;
+                width: auto !important;
+                max-width: none !important;
+            }
+            body.mobile-sel-bar-open .page-indicator-pill {
+                opacity: 0;
+                pointer-events: none;
+            }
         }
     </style>
 </head>
@@ -2236,7 +2418,55 @@
             if (rtAlignBtn) rtAlignBtn.classList.remove('active');
             if (rtListBtn) rtListBtn.classList.remove('active');
             if (rtSpacingBtn) rtSpacingBtn.classList.remove('active');
+            document.body.classList.remove('mobile-sel-bar-open');
         }
+
+        // Mobile selection-only formatting bar (never affects desktop right-click)
+        function isMobileViewport() {
+            return window.innerWidth <= 768;
+        }
+
+        function syncMobileSelectionToolbar() {
+            if (!isMobileViewport()) return;
+            const sel = window.getSelection();
+            const hasText = sel && !sel.isCollapsed && sel.toString().trim().length > 0 && sel.rangeCount > 0;
+            const insideEditor = hasText && (
+                editor.contains(sel.anchorNode) ||
+                (avContainer && avContainer.contains(sel.anchorNode))
+            );
+
+            if (!insideEditor) {
+                // Keep bar open if user is actively tapping a popover
+                if (
+                    rtStylePopover.style.display === 'flex' ||
+                    rtPalettePopover.style.display === 'flex' ||
+                    (rtAlignPopover && rtAlignPopover.style.display === 'flex') ||
+                    (rtListPopover && rtListPopover.style.display === 'flex') ||
+                    (rtSpacingPopover && rtSpacingPopover.style.display === 'flex')
+                ) {
+                    return;
+                }
+                closeRichContextUI();
+                return;
+            }
+
+            savedSelectionRange = sel.getRangeAt(0).cloneRange();
+            const state = getSelectionComputedState(savedSelectionRange);
+            rtBoldBtn.classList.toggle('toggled-on', state.isBold);
+            rtItalicBtn.classList.toggle('toggled-on', state.isItalic);
+            rtUnderlineBtn.classList.toggle('toggled-on', state.isUnderline);
+            rtStyleLabel.textContent = state.styleName;
+
+            richContextBar.style.display = 'flex';
+            document.body.classList.add('mobile-sel-bar-open');
+        }
+
+        let mobileSelTimer = null;
+        document.addEventListener('selectionchange', () => {
+            if (!isMobileViewport()) return;
+            clearTimeout(mobileSelTimer);
+            mobileSelTimer = setTimeout(syncMobileSelectionToolbar, 120);
+        });
 
         function hasAncestorUnderline(node) {
             let cur = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
