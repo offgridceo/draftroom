@@ -1,0 +1,17 @@
+{
+  "name": "DRAFT ROOM",
+  "short_name": "DRAFT ROOM",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121214",
+  "theme_color": "#121214",
+  "icons": [
+    {
+      "src": "DRAFTROOM_DESKTOP_ICON.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
